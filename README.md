@@ -37,11 +37,6 @@
   <a href="https://nuxt-pdf.lupinum.com/showcase/invoice.pdf">Open the invoice PDF</a>.
 </p>
 
-> [!IMPORTANT]
-> Nuxt PDF is in public beta. Its tested behavior is stable within each
-> release, but a minor release can contain documented breaking changes before
-> version 1.0.
-
 ## Why use Nuxt PDF?
 
 Nuxt PDF discovers Vue Single File Components in `pdfs/`. It renders these
