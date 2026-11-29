@@ -84,8 +84,9 @@ the path and asset tests on Windows.
   Remove or Change and says what changed for users. A short body may follow
   after a blank line. A major change adds a line that starts with `Migration:`
   and says what users must do.
-- The package is in the `beta` prerelease line (`.changeset/pre.json`). Leave it
-  with `pnpm changeset pre exit` in its own pull request.
+- The package is on the stable line. A breaking change needs a `major`
+  changeset. Start a prerelease line with `pnpm changeset pre enter next` in its
+  own pull request.
 - Do not bypass the 24-hour dependency quarantine (`minimumReleaseAge`). Do not
   add dependencies to `allowBuilds` without a reason.
 - Pin GitHub Actions to full commit SHAs. Give each job only the permissions it
