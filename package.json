@@ -148,7 +148,7 @@
     "fast-check": "^4.10.2",
     "nuxt": "^4.5.2",
     "pdfjs-dist": "6.2.108",
-    "pkg-pr-new": "0.0.87",
+    "pkg-pr-new": "0.0.95",
     "publint": "^0.3.21",
     "source-code-pro": "2.42.0",
     "typescript": "~5.9.3",
