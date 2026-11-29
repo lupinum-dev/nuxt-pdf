@@ -32,7 +32,7 @@ export const AUTO_COLUMN_FAULTS: readonly FaultKind[] = [
     check: 'table.ts: an unmeasurable cell in an \'auto\' column needs a width',
     apply: (spec, pick) => {
       append(host(spec, pick), () => autoTable(content))
-      return invalid(element, new RegExp(`${name.replace(/[<>]/g, '\\$&')} in an 'auto' table column needs a width of its own`))
+      return invalid(element, new RegExp(`${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} in an 'auto' table column needs a width of its own`))
     },
   })),
   { id: 'auto-percentage-span', check: 'table.ts: no span over a percentage and an \'auto\' column', apply: (spec, pick) => {

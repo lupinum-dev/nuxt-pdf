@@ -78,7 +78,7 @@ const config = mkdtempSync(join(tmpdir(), 'nuxt-pdf-xrechnung-'))
 const unzip = spawnSync('unzip', ['-q', env.NUXT_PDF_XRECHNUNG_CONFIG, '-d', config], { stdio: 'inherit' })
 if (unzip.status !== 0) {
   rmSync(config, { recursive: true, force: true })
-  console.error(`pnpm test:einvoice could not unzip ${env.NUXT_PDF_XRECHNUNG_CONFIG} with \`unzip\`.`)
+  console.error(`pnpm test:einvoice could not unzip the XRechnung configuration (NUXT_PDF_XRECHNUNG_CONFIG) with \`unzip\`.`)
   process.exit(1)
 }
 env.NUXT_PDF_XRECHNUNG_CONFIG_DIR = config
