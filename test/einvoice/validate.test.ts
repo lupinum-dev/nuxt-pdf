@@ -22,13 +22,22 @@ const FULL_INVOICE: EInvoice = (() => {
     billingPeriod: { start: '2026-11-01', end: '2026-11-30' },
     allowances: [{ ...reduction, vat }],
     charges: [{ ...reduction, vat }],
-    lines: [{ ...invoice.lines[0]!, allowances: [reduction], charges: [reduction], period: { start: '2026-11-01' }, standardItemId: { id: '4000001000005', scheme: '0160' } }],
+    prepaidAmount: 1,
+    roundingAmount: 0,
+    lines: [{ ...invoice.lines[0]!, priceBaseQuantity: 1, allowances: [reduction], charges: [reduction], period: { start: '2026-11-01' }, standardItemId: { id: '4000001000005', scheme: '0160' } }],
   }
 })()
 
-/** A copy of the full invoice with one value replaced, by its issue path. */
-const withValue = (path: string, value: unknown): EInvoice => {
-  const root = { invoice: structuredClone(FULL_INVOICE) }
+/** The issue path of every field in an invoice, nested ones included. */
+const fieldPaths = (value: object, path = 'invoice'): string[] => Object.entries(value).flatMap(([key, entry]) => {
+  const at = Array.isArray(value) ? `${path}[${key}]` : `${path}.${key}`
+  return [at, ...(typeof entry === 'object' && entry !== null ? fieldPaths(entry, at) : [])]
+})
+
+/** A copy of an invoice with one value replaced, by its issue path. */
+const withValue = (path: string, value: unknown, invoice = FULL_INVOICE): EInvoice => {
+  // Through JSON like a request body: `structuredClone` keeps shared objects shared.
+  const root = { invoice: JSON.parse(JSON.stringify(invoice)) as EInvoice }
   const keys = path.split(/[.[\]]+/).filter(Boolean)
   const parent = keys.slice(0, -1).reduce<object>((target, key) => Reflect.get(target, key), root)
   Reflect.set(parent, keys.at(-1)!, value)
@@ -133,6 +142,50 @@ describe('validateEInvoice', () => {
     const invoice = { ...VALID_INVOICES['one-line'], seller: { vatId: 123 }, allowances: {}, lines: [null, 'text'] }
     expect(validateEInvoice(invoice as unknown as EInvoice, { profile: 'XRECHNUNG' }).map(issue => issue.path))
       .toEqual(['invoice.seller.vatId', 'invoice.allowances', 'invoice.lines[0]', 'invoice.lines[1]'])
+  })
+
+  // Catches a missing number that gives an empty list, though the writer
+  // rejects the invoice. The rules are those of the CEN Schematron.
+  it.each([
+    ['BR-22', 'invoice.lines[0].quantity'],
+    ['BR-26', 'invoice.lines[0].netPrice'],
+    ['BR-S-05', 'invoice.lines[0].vat.rate'],
+    ['BR-41', 'invoice.lines[0].allowances[0].amount'],
+    ['BR-43', 'invoice.lines[0].charges[0].amount'],
+    ['BR-31', 'invoice.allowances[0].amount'],
+    ['BR-S-06', 'invoice.allowances[0].vat.rate'],
+    ['BR-36', 'invoice.charges[0].amount'],
+    ['BR-S-07', 'invoice.charges[0].vat.rate'],
+  ])('reports %s for the missing number %s', (rule, path) => {
+    const invoice = withValue(path, undefined)
+    for (const profile of PROFILES) {
+      expect(validateEInvoice(invoice, { profile }).map(issue => `${issue.rule} ${issue.path}`)).toEqual([`${rule} ${path}`])
+    }
+  })
+
+  // An empty list means the writer accepts the invoice. Removes every field of
+  // every fixture in turn, so an optional field stays optional and a field the
+  // writer needs is reported.
+  it('returns an empty list only for an invoice renderEInvoiceXml accepts', () => {
+    const invoices = [FULL_INVOICE, ...Object.values(VALID_INVOICES).map(forXRechnung)]
+    const failures = invoices.flatMap(invoice => fieldPaths(invoice).flatMap(path => PROFILES.flatMap((profile) => {
+      const changed = withValue(path, undefined, invoice)
+      if (validateEInvoice(changed, { profile }).length > 0) return []
+      try {
+        renderEInvoiceXml(changed, { profile })
+        return []
+      }
+      catch (error) {
+        return [`${invoice.number} without ${path} as ${profile}: ${String(error)}`]
+      }
+    })))
+    expect(failures).toEqual([])
+    for (const field of ['priceBaseQuantity', 'period', 'standardItemId']) {
+      expect(validateEInvoice(withValue(`invoice.lines[0].${field}`, undefined), { profile: 'XRECHNUNG' })).toEqual([])
+    }
+    for (const field of ['prepaidAmount', 'roundingAmount']) {
+      expect(validateEInvoice(withValue(`invoice.${field}`, undefined), { profile: 'XRECHNUNG' })).toEqual([])
+    }
   })
 
   // Catches a stack overflow on a body that nests an unknown field.

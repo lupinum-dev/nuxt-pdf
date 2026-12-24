@@ -122,6 +122,11 @@ export const validateEInvoice = (invoice: EInvoice, options: ValidateEInvoiceOpt
       return undefined
     }
   }
+  /** A number the invoice must have; `missingRule` is the rule that requires it. */
+  const requiredNumber = (value: DecimalInput | undefined, path: string, decimals: number, missingRule: string, rule?: string): Decimal | undefined => {
+    if (value === undefined) issue(missingRule, path, `${path} is missing. Give a number or a decimal string such as "12.50".`)
+    return number(value, path, decimals, rule)
+  }
   const date = (value: unknown, path: string): string | undefined => {
     if (value === undefined) return undefined
     if (typeof value === 'string' && isCalendarDate(value)) return value
@@ -199,7 +204,7 @@ export const validateEInvoice = (invoice: EInvoice, options: ValidateEInvoiceOpt
       return
     }
     if (value.category === 'standard') {
-      const rate = number(value.rate, `${path}.rate`, DECIMALS.rate)
+      const rate = requiredNumber(value.rate, `${path}.rate`, DECIMALS.rate, positiveRateRule)
       if (rate !== undefined && compare(rate, ZERO) <= 0) {
         issue(positiveRateRule, `${path}.rate`, `${path}.rate must be above 0 for the standard category. Use { category: 'zero' } for a zero rate.`)
       }
@@ -256,8 +261,8 @@ export const validateEInvoice = (invoice: EInvoice, options: ValidateEInvoiceOpt
     const path = `invoice.lines[${index}]`
     if (line.id !== undefined && blank(line.id)) issue('BR-21', `${path}.id`, `${path}.id is empty. Give the line identifier or leave it out to use the position.`)
     if (blank(line.name)) issue('BR-25', `${path}.name`, `${path}.name is missing. Give the item name.`)
-    number(line.quantity, `${path}.quantity`, DECIMALS.quantity)
-    const price = number(line.netPrice, `${path}.netPrice`, DECIMALS.price)
+    requiredNumber(line.quantity, `${path}.quantity`, DECIMALS.quantity, 'BR-22')
+    const price = requiredNumber(line.netPrice, `${path}.netPrice`, DECIMALS.price, 'BR-26')
     if (price !== undefined && compare(price, ZERO) < 0) {
       issue('BR-27', `${path}.netPrice`, `${path}.netPrice must not be negative. Put a reduction in ${path}.allowances or use a negative quantity.`)
     }
@@ -268,11 +273,11 @@ export const validateEInvoice = (invoice: EInvoice, options: ValidateEInvoiceOpt
     unit(line.unit, `${path}.unit`)
     vat(line.vat, `${path}.vat`, 'line', 'BR-S-05')
     for (const [at, allowance] of (line.allowances ?? []).entries()) {
-      number(allowance.amount, `${path}.allowances[${at}].amount`, DECIMALS.amount, 'BR-DEC-24')
+      requiredNumber(allowance.amount, `${path}.allowances[${at}].amount`, DECIMALS.amount, 'BR-41', 'BR-DEC-24')
       if (blank(allowance.reason)) issue('BR-42', `${path}.allowances[${at}].reason`, `${path}.allowances[${at}].reason is missing. Say why the allowance is given.`)
     }
     for (const [at, charge] of (line.charges ?? []).entries()) {
-      number(charge.amount, `${path}.charges[${at}].amount`, DECIMALS.amount, 'BR-DEC-27')
+      requiredNumber(charge.amount, `${path}.charges[${at}].amount`, DECIMALS.amount, 'BR-43', 'BR-DEC-27')
       if (blank(charge.reason)) issue('BR-44', `${path}.charges[${at}].reason`, `${path}.charges[${at}].reason is missing. Say what the charge is for.`)
     }
     period(line.period, `${path}.period`, 'BR-CO-20', 'BR-30')
@@ -296,13 +301,13 @@ export const validateEInvoice = (invoice: EInvoice, options: ValidateEInvoiceOpt
 
   for (const [index, allowance] of (invoice.allowances ?? []).entries()) {
     const path = `invoice.allowances[${index}]`
-    number(allowance.amount, `${path}.amount`, DECIMALS.amount, 'BR-DEC-01')
+    requiredNumber(allowance.amount, `${path}.amount`, DECIMALS.amount, 'BR-31', 'BR-DEC-01')
     if (blank(allowance.reason)) issue('BR-33', `${path}.reason`, `${path}.reason is missing. Say why the allowance is given.`)
     vat(allowance.vat, `${path}.vat`, 'allowance', 'BR-S-06')
   }
   for (const [index, charge] of (invoice.charges ?? []).entries()) {
     const path = `invoice.charges[${index}]`
-    number(charge.amount, `${path}.amount`, DECIMALS.amount, 'BR-DEC-05')
+    requiredNumber(charge.amount, `${path}.amount`, DECIMALS.amount, 'BR-36', 'BR-DEC-05')
     if (blank(charge.reason)) issue('BR-38', `${path}.reason`, `${path}.reason is missing. Say what the charge is for.`)
     vat(charge.vat, `${path}.vat`, 'charge', 'BR-S-07')
   }
