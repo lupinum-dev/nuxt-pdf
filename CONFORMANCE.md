@@ -1091,8 +1091,9 @@ The tests verify:
   module-scope macro rules, so imports are supported while setup-local bindings
   fail compilation before they can leak or throw at runtime;
 - absence of development preview behavior in production; and
-- absence of PDF engine code from the Nuxt client bundle and React
-  renderer runtimes from production dependencies.
+- absence of the PDF engine's dependencies from the Nuxt client bundle (a scan
+  for their names, not for every internal function) and of React renderer
+  runtimes from production dependencies.
 
 `test/letter-playground.test.ts` renders the playground business letter from its
 SFC on one A4 page and reads back the text positions of DIN 5008 form B: the
@@ -1166,8 +1167,9 @@ and `issues` (rule, field path, message) from `renderEInvoiceXml`,
 cases break one rule each and expect its rule ID and field path
 (`test/einvoice/rule-cases.ts`, `validate.test.ts`); 54 of them also run through a validator (28 in
 Mustang, 26 in KoSIT), which must report the same rule. A body with a wrong type
-at any nested object, list or text gives `PDF-VALUE` issues and no exception, and
-the cash discount terms (BR-DE-18) have the verdicts of KoSIT
+at any nested object, list or text gives `PDF-VALUE` issues and no exception. A
+`null` that the rules read as missing keeps its rule ID: `seller.name: null` gives
+`BR-06` and `lines: null` gives `BR-16`. The cash discount terms (BR-DE-18) have the verdicts of KoSIT
 (`test/einvoice/skonto-terms.ts`).
 
 Evidence: `pnpm test:einvoice` (not part of `pnpm verify` or CI; it needs Java

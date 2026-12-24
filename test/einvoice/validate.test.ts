@@ -138,6 +138,14 @@ describe('validateEInvoice', () => {
     }
   })
 
+  // Wrong behaviour caught: `null` for a missing value is reported as a type error, so a caller loses the rule ID.
+  it('reports null as the missing value it stands for', () => {
+    const base = VALID_INVOICES['one-line']
+    const rules = (invoice: object) => validateEInvoice(invoice as EInvoice, { profile: 'EN 16931' }).map(issue => `${issue.rule} ${issue.path}`)
+    expect(rules({ ...base, seller: { ...base.seller, name: null } })).toEqual(['BR-06 invoice.seller.name'])
+    expect(rules({ ...base, lines: null })).toContain('BR-16 invoice.lines')
+  })
+
   it('reports every malformed value of an invoice at once', () => {
     const invoice = { ...VALID_INVOICES['one-line'], seller: { vatId: 123 }, allowances: {}, lines: [null, 'text'] }
     expect(validateEInvoice(invoice as unknown as EInvoice, { profile: 'XRECHNUNG' }).map(issue => issue.path))
