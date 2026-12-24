@@ -24,7 +24,7 @@
     "fflate": "0.8.3",
     "nuxt": "4.6.4",
     "pdfjs-dist": "6.2.108",
-    "vue": "3.5.42",
+    "vue": "3.5.48",
     "vue-router": "5.3.0"
   },
   "devDependencies": {
