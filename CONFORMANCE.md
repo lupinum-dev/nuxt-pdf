@@ -1091,7 +1091,7 @@ The tests verify:
   module-scope macro rules, so imports are supported while setup-local bindings
   fail compilation before they can leak or throw at runtime;
 - absence of development preview behavior in production; and
-- absence of React PDF engine code from the Nuxt client bundle and React
+- absence of PDF engine code from the Nuxt client bundle and React
   renderer runtimes from production dependencies.
 
 `test/letter-playground.test.ts` renders the playground business letter from its
