@@ -4,6 +4,22 @@ All notable changes to `@lupinum/nuxt-pdf` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.0.1
+
+### Patch Changes
+
+- [#108](https://github.com/lupinum-dev/nuxt-pdf/pull/108) [`3489c49`](https://github.com/lupinum-dev/nuxt-pdf/commit/3489c49ecd8dc4d07ca26cebc558e62c2a738ece) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Fix `validateEInvoice` for form input, missing numbers and XRechnung cash discounts.
+  
+  It reports a field with the wrong type, such as `lines: [null]`, as `PDF-VALUE` and does not throw. It reports a missing required number, such as `quantity`, with its EN 16931 rule, such as `BR-22`. For `XRECHNUNG`, it reports cash discount (Skonto) lines in `payment.terms` with a wrong format as `BR-DE-18`.
+  
+  The messages for a missing optional peer dependency name the supported version in the install command.
+
+- [#105](https://github.com/lupinum-dev/nuxt-pdf/pull/105) [`6d70363`](https://github.com/lupinum-dev/nuxt-pdf/commit/6d70363c068ddb18f2d05c0ee1a7b51ccb4074d7) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Change the `postcss` dependency to 8.5.35.
+
+- [#75](https://github.com/lupinum-dev/nuxt-pdf/pull/75) [`c5098b4`](https://github.com/lupinum-dev/nuxt-pdf/commit/c5098b449b73fcb57612ff5955a67eb088f94722) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Fix the Nuxt version check of the module: it now accepts the same versions as the package, `^4.4.8`. Before, Nuxt 5 passed the check, but a build with PDF templates failed there.
+  
+  Update `@vue/compiler-sfc` to 3.5.48.
+
 ## 1.0.0
 
 ### Major Changes
