@@ -1808,7 +1808,7 @@ Layout and serialization run in a worker thread (`test/worker-render.test.ts`):
 
 The module builds under a serverless Nitro preset (`test/serverless-build.test.ts`
 builds the basic fixture with `NITRO_PRESET=vercel`): the build succeeds, the
-React PDF engine lands in the server function bundle, the `.vercel/output`
+PDF engine of this package lands in the server function bundle, the `.vercel/output`
 serverless structure is emitted, and no React renderer runtime leaks into the
 bundle. This claims exactly that it **builds** under the vercel preset;
 execution is verified on node-server (`test/production.test.ts`). The Vercel
