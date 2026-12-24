@@ -10,8 +10,8 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
+import type { Glyph } from 'fontkit'
 import type { DocumentNode } from '../src/runtime/server/engine/layout/index'
 import { PDF_PRIMITIVES } from '../src/runtime/primitives'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -21,8 +21,9 @@ import {
 } from '../src/build/fonts'
 import { renderDocument } from './engine-render'
 import { parsePdf, rasterizePdf } from '../src/test/pdf'
-import { embeddedTrueTypeFonts } from './font-programs'
+import { embeddedTrueTypeFonts, openFont, openFontFile } from './font-programs'
 import { createPdfFontStore, fontStoreOf } from '../src/runtime/server/engine/fonts'
+import { embeddable } from '../src/runtime/server/engine/pdf/fonts'
 import { layoutParagraphs } from '../src/runtime/server/engine/text'
 import type { PdfFontDataUrl } from '../src/runtime/fonts'
 import { WIN_ANSI } from '../src/runtime/shared/win-ansi'
@@ -383,6 +384,25 @@ describe('local PDF fonts', () => {
       .rejects.toThrow(new RegExp(`^Invalid PDF font "few-glyphs\\.ttf": the cmap table maps U\\+[0-9A-F]{4,6} to glyph \\d+, but the font has ${numGlyphs} glyphs\\.$`))
   })
 
+  // Catches the check of another cmap than the one fontkit 3 reads first, the
+  // Windows symbol cmap: the font passed the build and failed every render.
+  it('rejects a symbol cmap that names a glyph the font does not have', async () => {
+    const fontRoot = await createFontRoot()
+    const bytes = Buffer.from(await readFile(fixtureFont))
+    const offsetOf = (tag: string) => bytes.readUInt32BE(Array.from({ length: bytes.readUInt16BE(4) }, (_, index) => 12 + index * 16)
+      .find(record => bytes.toString('latin1', record, record + 4) === tag)! + 8)
+    const cmap = offsetOf('cmap')
+    for (let index = 0; index < bytes.readUInt16BE(cmap + 2); index += 1) {
+      bytes.writeUInt16BE(3, cmap + 4 + index * 8)
+      bytes.writeUInt16BE(0, cmap + 6 + index * 8)
+    }
+    bytes.writeUInt16BE(2, offsetOf('maxp') + 4)
+    await writeFile(join(fontRoot, 'symbol.ttf'), bytes)
+
+    await expect(bundlePdfFonts([{ family: 'Symbol', src: 'symbol.ttf' }], { fontRoots: [fontRoot] }))
+      .rejects.toThrow('Invalid PDF font "symbol.ttf": the cmap table maps U+')
+  })
+
   // Catches a required table left out of the check: the cmap read that
   // follows it fails with Node's raw TypeError, without the font name.
   it.each([
@@ -530,16 +550,7 @@ describe('variable font weights', () => {
   // instance's outlines, in the layout, in the embedded `hmtx`, or in the `W`
   // widths a PDF reader measures with.
   const INTER = resolve('test/fixtures/fonts/variable/InterVariable.ttf')
-  // fontkit 2.0 ships no types.
-  const fontkit = createRequire(import.meta.url)('fontkit') as {
-    openSync: (path: string) => {
-      unitsPerEm: number
-      getVariation: (settings: Record<string, number>) => {
-        layout: (text: string) => { advanceWidth: number }
-        glyphForCodePoint: (codePoint: number) => { advanceWidth: number, cbox: { minX: number, maxX: number } }
-      }
-    }
-  }
+  const openInter = () => openFontFile(INTER)
   // Renders take one store each, as the render worker makes them (worker-entry.ts).
   const interFonts = async (weights: readonly number[]) => {
     const fontRoot = await createFontRoot()
@@ -550,7 +561,7 @@ describe('variable font weights', () => {
   it('lays out, embeds and reads each weight of a proportional variable font with that instance\'s advances', async () => {
     const fonts = await interFonts([400, 700])
     const store = fontStoreOf(createPdfFontStore(fonts))
-    const inter = fontkit.openSync(INTER)
+    const inter = openInter()
     const widths: number[] = []
     for (const fontWeight of [400, 700]) {
       const instance = inter.getVariation({ wght: fontWeight })
@@ -587,7 +598,7 @@ describe('variable font weights', () => {
     // `opsz` (14 to 32) stays at its default, 14: the embedded A at 700 is
     // fontkit's instance at wght 700 and opsz 14, not at opsz 32. Catches an
     // instance that sets the second axis too, or reads it from the font size.
-    const inter = fontkit.openSync(INTER)
+    const inter = openInter()
     const [embedded] = embeddedTrueTypeFonts(await render(700))
     const id = [...embedded!.text].find(([, text]) => text === 'A')![0]
     const { minX, maxX } = embedded!.font.getGlyph(id).cbox
@@ -596,6 +607,28 @@ describe('variable font weights', () => {
       return Math.round(cbox.maxX) - Math.round(cbox.minX)
     }
     expect([maxX - minX, widthAt(14), widthAt(32)]).toEqual([1431, 1431, 1442])
+  }, 60_000)
+
+  // Catches fontkit's own subset of an instance in place of ours
+  // (instance-subset.ts): with every glyph of this font it writes offsets
+  // past the end of the short `loca` format, so outlines are wrong or fail.
+  it('embeds every glyph of an instance with its outline', async () => {
+    const store = fontStoreOf(createPdfFontStore([{ family: 'VF', src: `data:font/ttf;base64,${(await readFile(VARIABLE)).toString('base64')}` as PdfFontDataUrl, fontWeight: 600 }]))
+    await store.load({ fontFamily: 'VF', fontWeight: 600 })
+    const font = embeddable(store.getFont({ fontFamily: 'VF', fontWeight: 600 }).data!)
+    const instance = openFontFile(VARIABLE).getVariation({ wght: 600 })
+    const subset = font.createSubset()
+    const ids = Array.from({ length: instance.numGlyphs }, (_, id) => id)
+    for (const id of ids) subset.includeGlyph(id)
+    const embedded = openFont(subset.encode())
+
+    /** The box of the outline's points, which scaled components leave between whole units. */
+    const boxOf = ({ path: { cbox } }: Glyph) => [cbox.minX, cbox.minY, cbox.maxX, cbox.maxY].map(value => Number.isFinite(value) ? value : 0)
+    const wrong = ids.filter((id) => {
+      const expected = boxOf(instance.getGlyph(id))
+      return boxOf(embedded.getGlyph(id)).some((value, side) => Math.abs(value - expected[side]!) > 1)
+    })
+    expect(wrong).toEqual([])
   }, 60_000)
 })
 

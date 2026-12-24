@@ -4,37 +4,20 @@
 // check passes when the glyphs have no outline (E3-F1), so tests that care
 // about what a reader draws open `FontFile2` themselves.
 import { Buffer } from 'node:buffer'
-import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
-
-/** The part of a fontkit font and glyph these tests read. */
-export interface FontkitGlyph {
-  id: number
-  path: { commands: ReadonlyArray<{ command: string, args: readonly number[] }> }
-  advanceWidth: number
-  /** The box the glyph record states (TrueType) or its control box. */
-  cbox: { minX: number, minY: number, maxX: number, maxY: number }
-}
-export interface FontkitFont {
-  numGlyphs: number
-  postscriptName: string
-  getGlyph: (id: number) => FontkitGlyph
-  glyphsForString: (text: string) => FontkitGlyph[]
-}
-
-const require = createRequire(import.meta.url)
-// fontkit 2.0 ships no types.
-const fontkit = require('fontkit') as {
-  create: (bytes: Uint8Array) => unknown
-}
+import { create, type Font } from 'fontkit'
 
 /** Open sfnt bytes with fontkit. */
-export const openFont = (bytes: Uint8Array): FontkitFont => fontkit.create(Buffer.from(bytes)) as FontkitFont
+export const openFont = (bytes: Uint8Array): Font => create(bytes) as Font
+
+/** Open a .ttf or .otf file with fontkit. */
+export const openFontFile = (path: string): Font => openFont(readFileSync(path))
 
 export interface EmbeddedTrueTypeFont {
   /** `/FontName` without the subset tag. */
   name: string
-  font: FontkitFont
+  font: Font
   /** Subset glyph id to its text, from the font's `/ToUnicode` map. */
   text: Map<number, string>
 }

@@ -32,15 +32,8 @@ export const advanceWidth = (positions: readonly Position[]): number =>
 export const textWidth = (text: ShapedText): number =>
   text.runs.reduce((width, run) => width + advanceWidth(run.positions), 0)
 
-/**
- * A vertical metric of a font in font units, 0 when unset. fonts.ts declares
- * none for a fontkit font, which reads them from its `hhea` table; a standard
- * font has them as fields.
- */
-const metricOf = (font: Font | undefined, name: 'ascent' | 'descent' | 'lineGap'): number => {
-  const value: unknown = font === undefined ? undefined : Reflect.get(font, name)
-  return (typeof value === 'number' ? value : 0) || 0
-}
+/** A vertical metric of a font in font units, 0 when unset. */
+const metricOf = (font: Font | undefined, name: 'ascent' | 'descent' | 'lineGap'): number => font?.[name] || 0
 
 /** How far a run reaches above its baseline: its font's ascent, or an inline image's height when that is more. */
 export const ascentOf = (run: ShapedRun): number =>

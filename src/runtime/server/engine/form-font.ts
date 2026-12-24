@@ -1,4 +1,4 @@
-import type { Font, FontStore } from './fonts'
+import type { Font, FontkitFont, FontStore } from './fonts'
 import { PDF_PRIMITIVES } from '../../primitives'
 import type { FieldNode } from './forms'
 import type { SafeDocumentNode } from './layout/index'
@@ -29,27 +29,16 @@ export interface FieldFont {
 }
 
 /**
- * The fontkit 2.0 members an embedded field font reads. fontkit ships no types
- * (CONTRACTS.md, "Forms").
+ * The font an embedded field font reads, with the tables and the file bytes
+ * that fontkit's types leave out (CONTRACTS.md, "Forms").
  */
-export interface FontProgram {
-  postscriptName: string | null
-  unitsPerEm: number
-  ascent: number
-  descent: number
-  lineGap: number
-  capHeight: number
-  italicAngle: number
-  bbox: { minX: number, minY: number, maxX: number, maxY: number }
+export interface FontProgram extends FontkitFont {
   directory: { tables: Record<string, unknown> }
   stream: { buffer: Uint8Array }
   cmap: { tables: readonly { platformID: number, encodingID: number }[] }
-  hasGlyphForCodePoint(codePoint: number): boolean
-  glyphForCodePoint(codePoint: number): { advanceWidth: number }
-  getGlyph(id: number): { advanceWidth: number }
 }
 
-// The one cast at the untyped fontkit boundary for field fonts.
+// The one cast to these fields for field fonts.
 export const fontProgram = (font: Font): FontProgram => font as unknown as FontProgram
 
 const FIRST_CODE = 32

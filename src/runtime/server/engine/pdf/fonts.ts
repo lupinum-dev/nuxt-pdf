@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { fontProgramOf, type Font } from '../fonts'
+import { fontProgramOf, type Font, type FontkitFont } from '../fonts'
 import type { PdfFile } from './file'
 import { PdfText, type PdfRef } from './objects'
 import { countWork } from '../work'
@@ -10,19 +10,15 @@ import { countWork } from '../work'
 // CMap, as pdfkit's `EmbeddedFont` wrote them, so readers show and extract
 // the same text.
 
+/** The metrics fontkit's types declare of a font to embed. */
+type EmbeddedMetrics = Pick<FontkitFont, 'postscriptName' | 'unitsPerEm' | 'ascent' | 'descent' | 'capHeight' | 'xHeight' | 'italicAngle' | 'bbox'>
+
 /**
- * What the writer reads from a fontkit font to embed it. fontkit 2.0 ships no
- * types; CONTRACTS.md, "Font contract", names these fields.
+ * What the writer reads from a fontkit font to embed it. fontkit's types leave
+ * out the `post` and `head` tables and a subset's `cff`, and say that every
+ * font has `OS/2`.
  */
-export interface EmbeddableFont {
-  readonly 'postscriptName': string
-  readonly 'unitsPerEm': number
-  readonly 'ascent': number
-  readonly 'descent': number
-  readonly 'capHeight': number
-  readonly 'xHeight': number
-  readonly 'italicAngle': number
-  readonly 'bbox': { readonly minX: number, readonly minY: number, readonly maxX: number, readonly maxY: number }
+export interface EmbeddableFont extends EmbeddedMetrics {
   readonly 'OS/2'?: { readonly sFamilyClass?: number }
   readonly 'post': { readonly isFixedPitch: number | boolean }
   readonly 'head': { readonly macStyle: { readonly italic: boolean } }
@@ -30,7 +26,7 @@ export interface EmbeddableFont {
   'createSubset'(): FontSubset
 }
 
-/** The one cast at the untyped fontkit boundary, as `fontProgram` in form-font.ts. */
+/** The one cast to these fields, as `fontProgram` in form-font.ts. */
 export const embeddable = (font: Font): EmbeddableFont => font as unknown as EmbeddableFont
 
 /** fontkit's subset: glyph ids renumbered in the order they are included. */
@@ -142,7 +138,7 @@ export const createEmbeddedFonts = (file: PdfFile): EmbeddedFonts => {
     if (familyClass >= 1 && familyClass <= 7) flags |= 1 << 1
     if (familyClass === 10) flags |= 1 << 3
     if (font.head.macStyle.italic) flags |= 1 << 6
-    const name = `${subsetTag(font, index, glyphIds)}+${font.postscriptName}`
+    const name = `${subsetTag(font, index, glyphIds)}+${font.postscriptName ?? 'NuxtPdfFont'}`
     const { bbox } = font
     const descriptor = file.set({
       Type: 'FontDescriptor',

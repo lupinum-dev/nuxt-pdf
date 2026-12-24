@@ -7,7 +7,7 @@
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference -- ambient declaration must follow source imports into generated Nuxt consumer typechecks
 /// <reference path="./unicode.d.ts" />
 import bidiFactory from 'bidi-js'
-import unicode from 'unicode-properties'
+import { getCategory, getScript } from 'unicode-properties'
 import { NuxtPdfError, PDF_ERROR_CODES } from '../../../shared/errors'
 import { DEFAULT_FONT_SIZE, flattenRuns, type Paragraph, type StyledRun } from './attributed'
 import { clusterEnd, composedForm, composedClusters, isCombiningMark } from './compose'
@@ -105,7 +105,7 @@ const scriptRuns = ({ string }: Paragraph): StyledRun[] => {
   let lastScript = 'Unknown'
   let lastIndex = 0
   for (let index = 0; index < string.length; index += codePointLength(string, index, string.length)) {
-    const script = unicode.getScript(string.codePointAt(index)!)
+    const script = getScript(string.codePointAt(index)!)
     if (script !== lastScript && !IGNORED_SCRIPTS.has(script)) {
       if (lastScript !== 'Unknown') runs.push({ start: lastIndex, end: index, attributes: { script: lastScript } })
       lastIndex = index
@@ -129,7 +129,7 @@ const ATTACHMENT_CODE = 0xFFFC
  * room (shape.ts).
  */
 export const drawsNothing = (codePoint: number): boolean => {
-  const category = unicode.getCategory(codePoint)
+  const category = getCategory(codePoint)
   return category === 'Cc' || category === 'Cf' || category === 'Zl' || category === 'Zp'
     || (codePoint >= 0xFE00 && codePoint <= 0xFE0F) || (codePoint >= 0xE0100 && codePoint <= 0xE01EF)
 }
@@ -139,7 +139,7 @@ export const drawsNothing = (codePoint: number): boolean => {
  * that lacks it never paints it (shape.ts); a space there still takes room.
  */
 export const isBlank = (codePoint: number): boolean =>
-  drawsNothing(codePoint) || unicode.getCategory(codePoint) === 'Zs'
+  drawsNothing(codePoint) || getCategory(codePoint) === 'Zs'
 
 /**
  * Whether a character drawn in `font` is missing there (D40): the font has
