@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import type { PdfStyle } from '@lupinum/nuxt-pdf'
+import type { PdfTableColumn } from '@lupinum/nuxt-pdf'
 import type { Invoice } from '../shared/invoice'
 import {
   compactInvoice,
   formatInvoiceMoney,
-  invoiceSubtotal,
-  invoiceTotal,
   sampleInvoice,
 } from '../shared/invoice'
+import { toEInvoice } from './components/invoice/e-invoice'
+import InvoiceBrief from './components/invoice/InvoiceBrief.vue'
 import InvoiceLine from './components/invoice/InvoiceLine.vue'
+import InvoicePage from './components/invoice/InvoicePage.vue'
 import InvoiceSection from './components/invoice/InvoiceSection.vue'
-import { INVOICE_COLUMNS as columns } from './components/invoice/columns'
+import { theme } from './components/theme'
 
 defineOptions({ name: 'FieldnoteInvoicePdf' })
 
@@ -20,39 +21,33 @@ type InvoiceProps = {
 
 const props = defineProps<InvoiceProps>()
 const invoice = props.invoice
-const subtotal = invoiceSubtotal(invoice)
-const tax = subtotal * invoice.taxRate
-const total = invoiceTotal(invoice)
-const money = (value: number) => formatInvoiceMoney(value, invoice.currency)
+// The machine-readable copy of this invoice (Factur-X, profile EN 16931).
+// computeEInvoice (auto-imported) gives the totals the server writes into
+// its XML, so the page prints exactly those.
+const eInvoice = toEInvoice(invoice)
+const totals = computeEInvoice(eInvoice)
+const money = (value: string) => formatInvoiceMoney(Number(value), invoice.currency)
+// Drop floating-point noise (0.085 * 100 = 8.500000000000002) but keep rates such as 8.25%.
+const taxPercent = `${Number((invoice.taxRate * 100).toFixed(4))}%`
 
-const pageStyle = {
-  backgroundColor: '#FFFFFF',
-  color: '#18251D',
-  fontFamily: 'Fieldnote Sans',
-  fontSize: 9,
-  paddingBottom: 54,
-  paddingHorizontal: 48,
-  paddingTop: 44,
-} satisfies PdfStyle
+// #, description (takes the free width), quantity, rate, amount. The three
+// figures are right-aligned, in the header and in every line.
+const lineColumns: PdfTableColumn[] = [
+  '26pt',
+  1,
+  { width: '44pt', align: 'right' },
+  { width: '74pt', align: 'right' },
+  { width: '80pt', align: 'right' },
+]
 
-const footerLinkStyle = {
-  bottom: 24,
-  color: '#758078',
-  fontSize: 7,
-  left: 48,
-  position: 'absolute',
-  textDecoration: 'none',
-} satisfies PdfStyle
-
-const footerPageStyle = {
-  bottom: 24,
-  color: '#758078',
-  fontSize: 7,
-  left: 48,
-  position: 'absolute',
-  right: 48,
-  textAlign: 'right',
-} satisfies PdfStyle
+// The meta strip and the two address blocks, each a label and its value.
+const meta = [
+  ['Issued', invoice.issueDate],
+  ['Due', invoice.dueDate],
+  ['Purchase order', invoice.purchaseOrder],
+  ['Currency', invoice.currency],
+] as const
+const parties = [['From', invoice.from], ['Bill to', invoice.customer]] as const
 
 definePdf<InvoiceProps>({
   title: ({ invoice }) => `Invoice ${invoice.number}`,
@@ -71,120 +66,113 @@ definePdf<InvoiceProps>({
     author="Fieldnote Studio GmbH"
     creator="Nuxt PDF"
     subject="Consulting services invoice"
+    conformance="PDF/A-3b"
   >
-    <PdfPage
-      size="A4"
-      :style="pageStyle"
-    >
-      <PdfView
-        fixed
-        :style="{
-          backgroundColor: '#315D3B',
-          height: 9,
-          left: 0,
-          position: 'absolute',
-          right: 0,
-          top: 0,
-        }"
-      />
+    <!-- Makes the PDF a Factur-X hybrid invoice. A Factur-X invoice is
+         PDF/A-3b, so every text uses a registered font: Inter, set on the
+         .page class. -->
+    <PdfFacturX
+      :invoice="eInvoice"
+      profile="EN 16931"
+    />
 
-      <PdfView
-        :style="{
-          alignItems: 'flex-start',
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-        }"
-      >
-        <PdfView :style="{ flexDirection: 'row' }">
+    <InvoicePage
+      head-pages="continuation"
+      :invoice-number="invoice.number"
+      :footer-href="`mailto:${invoice.from.email}`"
+      :footer-label="invoice.from.email"
+      class="page"
+    >
+      <PdfView class="masthead">
+        <PdfView class="brand">
           <PdfImage
             src="alpine.png"
-            :style="{ height: 46, objectFit: 'cover', width: 70 }"
+            class="brand-image"
           />
-          <PdfView :style="{ marginLeft: 13 }">
-            <PdfText :style="{ fontSize: 13, marginBottom: 5 }">
+          <PdfView class="brand-text">
+            <PdfText class="brand-name">
               Fieldnote Studio
             </PdfText>
-            <PdfText :style="{ color: '#6A756D', fontSize: 7.5 }">
+            <PdfText class="brand-tagline">
               Research · systems · reports
             </PdfText>
           </PdfView>
         </PdfView>
-        <PdfView :style="{ alignItems: 'flex-end' }">
-          <PdfText :style="{ color: '#47734F', fontSize: 7, letterSpacing: 1.3 }">
-            INVOICE
-          </PdfText>
-          <PdfText :style="{ fontSize: 10, marginTop: 5 }">
+        <PdfView class="invoice-id">
+          <PdfView class="badge">
+            <PdfText class="badge-text">
+              Invoice
+            </PdfText>
+          </PdfView>
+          <PdfText class="invoice-number">
             {{ invoice.number }}
           </PdfText>
         </PdfView>
       </PdfView>
 
-      <PdfView
-        :style="{
-          alignItems: 'flex-end',
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-          marginTop: 42,
-        }"
-      >
-        <PdfView :style="{ width: 305 }">
-          <PdfText :style="{ color: '#47734F', fontSize: 7, letterSpacing: 1.2, marginBottom: 9 }">
-            PREPARED FOR
+      <PdfView class="summary">
+        <PdfView class="customer">
+          <PdfText class="label">
+            Prepared for
           </PdfText>
-          <PdfText :style="{ fontSize: 25, lineHeight: 1.08 }">
+          <PdfText class="customer-name">
             {{ invoice.customer.name }}
           </PdfText>
         </PdfView>
-        <PdfView :style="{ width: 150 }">
-          <PdfText :style="{ color: '#758078', fontSize: 7, marginBottom: 4 }">
+        <PdfView class="amount-due tabular">
+          <PdfText class="label">
             Total due
           </PdfText>
-          <PdfText :style="{ fontSize: 18 }">
-            {{ money(total) }}
+          <PdfText class="amount-due-value">
+            {{ money(totals.grandTotal) }}
+          </PdfText>
+          <PdfView class="badge badge-accent due-badge">
+            <PdfText class="badge-text">
+              Due {{ invoice.dueDate }}
+            </PdfText>
+          </PdfView>
+        </PdfView>
+      </PdfView>
+
+      <PdfView
+        class="meta"
+        :wrap="false"
+      >
+        <PdfView
+          v-for="([label, value], index) in meta"
+          :key="label"
+          :class="['meta-cell', { 'meta-cell-divided': index > 0 }]"
+        >
+          <PdfText class="label">
+            {{ label }}
+          </PdfText>
+          <PdfText class="meta-value">
+            {{ value }}
           </PdfText>
         </PdfView>
       </PdfView>
 
       <PdfView
-        :style="{
-          backgroundColor: '#F1F4F1',
-          flexDirection: 'row',
-          marginTop: 32,
-          paddingHorizontal: 16,
-          paddingVertical: 14,
-        }"
+        class="parties"
         :wrap="false"
       >
-        <PdfView :style="{ width: 124 }">
-          <PdfText :style="{ color: '#758078', fontSize: 7, marginBottom: 4 }">
-            Issued
+        <PdfView
+          v-for="[label, party] in parties"
+          :key="label"
+          class="party"
+        >
+          <PdfText class="label">
+            {{ label }}
           </PdfText>
-          <PdfText :style="{ fontSize: 8.5 }">
-            {{ invoice.issueDate }}
+          <PdfText class="party-name">
+            {{ party.name }}
           </PdfText>
-        </PdfView>
-        <PdfView :style="{ width: 124 }">
-          <PdfText :style="{ color: '#758078', fontSize: 7, marginBottom: 4 }">
-            Due
-          </PdfText>
-          <PdfText :style="{ fontSize: 8.5 }">
-            {{ invoice.dueDate }}
-          </PdfText>
-        </PdfView>
-        <PdfView :style="{ width: 124 }">
-          <PdfText :style="{ color: '#758078', fontSize: 7, marginBottom: 4 }">
-            Purchase order
-          </PdfText>
-          <PdfText :style="{ fontSize: 8.5 }">
-            {{ invoice.purchaseOrder }}
-          </PdfText>
-        </PdfView>
-        <PdfView>
-          <PdfText :style="{ color: '#758078', fontSize: 7, marginBottom: 4 }">
-            Currency
-          </PdfText>
-          <PdfText :style="{ fontSize: 8.5 }">
-            {{ invoice.currency }}
+          <PdfText
+            v-for="line in [...party.address, party.email]"
+            :key="line"
+            class="party-line"
+          >
+            {{ line }}
           </PdfText>
         </PdfView>
       </PdfView>
@@ -193,223 +181,320 @@ definePdf<InvoiceProps>({
         label="Services"
         title="Engagement summary"
       >
-        <PdfView
-          :style="{
-            borderBottomColor: '#9EA8A1',
-            borderBottomWidth: 1,
-            flexDirection: 'row',
-            paddingBottom: 8,
-          }"
-          :wrap="false"
-        >
-          <PdfText :style="{ color: '#758078', fontSize: 7, width: columns.sequence.width }">
-            #
-          </PdfText>
-          <PdfText :style="{ color: '#758078', fontSize: 7, width: columns.description.width }">
-            Description
-          </PdfText>
-          <PdfText :style="{ color: '#758078', fontSize: 7, textAlign: 'right', width: columns.quantity.width }">
-            Qty
-          </PdfText>
-          <PdfText :style="{ color: '#758078', fontSize: 7, textAlign: 'right', width: columns.rate.width }">
-            Rate
-          </PdfText>
-          <PdfText :style="{ color: '#758078', fontSize: 7, textAlign: 'right', width: columns.amount.width }">
-            Amount
-          </PdfText>
+        <!-- The card around the table: a rounded border, as a shadcn Table. -->
+        <PdfView class="card table-card tabular">
+          <PdfTable :columns="lineColumns">
+            <!-- Repeats at the top of every page the table reaches. -->
+            <PdfTableHeader class="line-header">
+              <PdfTableCell>#</PdfTableCell>
+              <PdfTableCell>Description</PdfTableCell>
+              <PdfTableCell>Qty</PdfTableCell>
+              <PdfTableCell>Rate</PdfTableCell>
+              <PdfTableCell>Amount</PdfTableCell>
+            </PdfTableHeader>
+            <InvoiceLine
+              v-for="(line, index) in invoice.lines"
+              :key="line.id"
+              :currency="invoice.currency"
+              :index="index"
+              :line="line"
+            />
+          </PdfTable>
         </PdfView>
-        <InvoiceLine
-          v-for="(line, index) in invoice.lines"
-          :key="line.id"
-          :currency="invoice.currency"
-          :index="index"
-          :line="line"
-        />
       </InvoiceSection>
 
       <PdfView
         :min-presence-ahead="108"
-        :style="{
-          alignItems: 'flex-end',
-          marginTop: 20,
-        }"
+        class="totals tabular"
         :wrap="false"
       >
-        <PdfView :style="{ width: 220 }">
-          <PdfView :style="{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 }">
-            <PdfText :style="{ color: '#6A756D' }">
+        <PdfView class="totals-box">
+          <PdfView class="total-row">
+            <PdfText class="total-label">
               Subtotal
             </PdfText>
-            <PdfText>{{ money(subtotal) }}</PdfText>
-          </PdfView>
-          <PdfView :style="{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 }">
-            <PdfText :style="{ color: '#6A756D' }">
-              VAT {{ invoice.taxRate * 100 }}%
+            <PdfText class="total-value">
+              {{ money(totals.taxBasisTotal) }}
             </PdfText>
-            <PdfText>{{ money(tax) }}</PdfText>
           </PdfView>
-          <PdfView
-            :style="{
-              borderTopColor: '#315D3B',
-              borderTopWidth: 1.5,
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              marginTop: 6,
-              paddingTop: 10,
-            }"
-          >
-            <PdfText :style="{ fontSize: 10 }">
+          <PdfView class="total-row">
+            <PdfText class="total-label">
+              VAT {{ taxPercent }}
+            </PdfText>
+            <PdfText class="total-value">
+              {{ money(totals.taxTotal) }}
+            </PdfText>
+          </PdfView>
+          <PdfView class="grand-total">
+            <PdfText class="grand-total-label">
               Total due
             </PdfText>
-            <PdfText :style="{ fontSize: 12 }">
-              {{ money(total) }}
+            <PdfText class="grand-total-value">
+              {{ money(totals.grandTotal) }}
             </PdfText>
           </PdfView>
         </PdfView>
       </PdfView>
 
       <PdfView
-        :style="{
-          borderLeftColor: '#DABF5B',
-          borderLeftWidth: 3,
-          marginTop: 28,
-          paddingLeft: 12,
-        }"
+        class="card payment-note"
         :wrap="false"
       >
-        <PdfText :style="{ color: '#6A756D', fontSize: 7, marginBottom: 4 }">
+        <PdfText class="payment-note-title">
           Payment note
         </PdfText>
-        <PdfText :style="{ fontSize: 8.5 }">
+        <PdfText class="payment-note-text">
           {{ invoice.paymentNote }}
         </PdfText>
       </PdfView>
+    </InvoicePage>
 
-      <PdfLink
-        fixed
-        :href="`mailto:${invoice.from.email}`"
-        :style="footerLinkStyle"
-      >
-        {{ invoice.from.email }}
-      </PdfLink>
-      <PdfText
-        fixed
-        :render="({ pageNumber, totalPages }) => `Page ${pageNumber} / ${totalPages}`"
-        :style="footerPageStyle"
-      />
-    </PdfPage>
-
-    <PdfPage
+    <InvoicePage
       v-if="invoice.includeBrief"
-      size="A4"
-      :style="pageStyle"
+      head-pages="all"
+      :invoice-number="invoice.number"
+      footer-href="https://nuxt-pdf.lupinum.com"
+      footer-label="Generated with Nuxt PDF"
+      class="page"
     >
-      <PdfView
-        fixed
-        :style="{
-          backgroundColor: '#315D3B',
-          height: 9,
-          left: 0,
-          position: 'absolute',
-          right: 0,
-          top: 0,
-        }"
+      <InvoiceBrief
+        :brief="invoice.projectBrief"
+        :invoice-number="invoice.number"
       />
-
-      <PdfText :style="{ color: '#47734F', fontSize: 7, letterSpacing: 1.2 }">
-        PROJECT CONTEXT
-      </PdfText>
-      <PdfText :style="{ fontSize: 27, lineHeight: 1.08, marginTop: 10, width: 360 }">
-        {{ invoice.projectBrief.title }}
-      </PdfText>
-      <PdfText :style="{ color: '#6A756D', fontSize: 10, lineHeight: 1.55, marginTop: 16, width: 420 }">
-        {{ invoice.projectBrief.summary }}
-      </PdfText>
-
-      <PdfImage
-        src="alpine.png"
-        :style="{ height: 190, marginTop: 28, objectFit: 'cover', width: '100%' }"
-      />
-
-      <InvoiceSection
-        label="Scope"
-        title="Included deliverables"
-      >
-        <PdfView
-          v-for="(deliverable, index) in invoice.projectBrief.deliverables"
-          :key="deliverable"
-          :style="{
-            borderTopColor: '#DDE3DE',
-            borderTopWidth: 1,
-            flexDirection: 'row',
-            paddingVertical: 13,
-          }"
-          :wrap="false"
-        >
-          <PdfText :style="{ color: '#47734F', fontSize: 8, width: 34 }">
-            {{ String(index + 1).padStart(2, '0') }}
-          </PdfText>
-          <PdfText :style="{ fontSize: 9.5 }">
-            {{ deliverable }}
-          </PdfText>
-        </PdfView>
-      </InvoiceSection>
-
-      <PdfView
-        :style="{
-          backgroundColor: '#F1F4F1',
-          flexDirection: 'row',
-          marginTop: 30,
-          padding: 18,
-        }"
-        :wrap="false"
-      >
-        <PdfView :style="{ paddingRight: 24, width: '50%' }">
-          <PdfText :style="{ color: '#758078', fontSize: 7, marginBottom: 6 }">
-            From
-          </PdfText>
-          <PdfText :style="{ fontSize: 9, marginBottom: 4 }">
-            {{ invoice.from.name }}
-          </PdfText>
-          <PdfText
-            v-for="line in invoice.from.address"
-            :key="line"
-            :style="{ color: '#6A756D', fontSize: 7.5 }"
-          >
-            {{ line }}
-          </PdfText>
-        </PdfView>
-        <PdfView :style="{ width: '50%' }">
-          <PdfText :style="{ color: '#758078', fontSize: 7, marginBottom: 6 }">
-            Bill to
-          </PdfText>
-          <PdfText :style="{ fontSize: 9, marginBottom: 4 }">
-            {{ invoice.customer.name }}
-          </PdfText>
-          <PdfText
-            v-for="line in invoice.customer.address"
-            :key="line"
-            :style="{ color: '#6A756D', fontSize: 7.5 }"
-          >
-            {{ line }}
-          </PdfText>
-        </PdfView>
-      </PdfView>
-
-      <PdfNote>Project context supplied with invoice {{ invoice.number }}.</PdfNote>
-
-      <PdfLink
-        fixed
-        href="https://nuxt.com"
-        :style="footerLinkStyle"
-      >
-        Generated with Nuxt PDF
-      </PdfLink>
-      <PdfText
-        fixed
-        :render="({ pageNumber, totalPages }) => `Page ${pageNumber} / ${totalPages}`"
-        :style="footerPageStyle"
-      />
-    </PdfPage>
+    </InvoicePage>
   </PdfDocument>
 </template>
+
+<style>
+@import './components/theme.css';
+
+/* The shared colours and radii (components/theme.ts). */
+:root {
+  --foreground: v-bind('theme.foreground');
+  --muted-foreground: v-bind('theme.mutedForeground');
+  --border: v-bind('theme.border');
+  --muted: v-bind('theme.muted');
+  --subtle: v-bind('theme.subtle');
+  --accent: v-bind('theme.accent');
+  --accent-soft: v-bind('theme.accentSoft');
+  --accent-border: v-bind('theme.accentBorder');
+  --radius: v-bind('theme.radius');
+  --radius-small: v-bind('theme.radiusSmall');
+  --page-margin: 48pt;
+}
+.page {
+  hyphens: auto;
+  padding: 44pt var(--page-margin) 56pt;
+  font-family: "Inter";
+  font-size: 9pt;
+  color: var(--foreground);
+  background-color: #FFFFFF;
+}
+
+.masthead {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.brand {
+  flex-direction: row;
+  align-items: center;
+}
+
+.brand-image {
+  width: 36pt;
+  height: 36pt;
+  border-radius: 8pt;
+  object-fit: cover;
+}
+
+.brand-text {
+  margin-left: 10pt;
+}
+
+.brand-name {
+  margin-bottom: 2pt;
+  font-size: 11pt;
+  font-weight: 600;
+  letter-spacing: -0.2pt;
+}
+
+.brand-tagline {
+  font-size: 7.5pt;
+  color: var(--muted-foreground);
+}
+
+.invoice-id {
+  align-items: flex-end;
+}
+
+.invoice-id .badge {
+  align-self: flex-end;
+}
+
+.invoice-number {
+  margin-top: 5pt;
+  font-size: 12pt;
+  font-weight: 600;
+  letter-spacing: -0.2pt;
+}
+
+.summary {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: flex-end;
+  margin-top: 34pt;
+}
+
+.customer {
+  width: 300pt;
+}
+
+.customer-name {
+  hyphens: manual;
+  margin-top: 2pt;
+  font-size: 24pt;
+  font-weight: 600;
+  letter-spacing: -0.7pt;
+  line-height: 1.15;
+}
+
+.amount-due {
+  align-items: flex-end;
+}
+
+.amount-due-value {
+  font-size: 24pt;
+  font-weight: 600;
+  letter-spacing: -0.7pt;
+}
+
+/* The one accent on the page: a soft pill for the due date. */
+.due-badge {
+  align-self: flex-end;
+  margin-top: 6pt;
+}
+
+.meta {
+  flex-direction: row;
+  margin-top: 26pt;
+  padding: 12pt 0;
+  border: 1pt solid var(--border);
+  border-radius: var(--radius);
+}
+
+.meta-cell {
+  width: 25%;
+  padding: 0 14pt;
+}
+
+.meta-cell-divided {
+  border-left: 1pt solid var(--border);
+}
+
+.meta-value {
+  font-size: 9pt;
+  font-weight: 500;
+}
+
+.parties {
+  flex-direction: row;
+  margin-top: 22pt;
+  padding: 0 14pt;
+}
+
+.party {
+  width: 50%;
+  padding-right: 24pt;
+}
+
+.party-name {
+  margin-bottom: 3pt;
+  font-size: 9pt;
+  font-weight: 600;
+}
+
+.party-line {
+  font-size: 8pt;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+.table-card {
+  padding: 0 14pt;
+}
+
+.line-header {
+  padding-top: 9pt;
+  padding-bottom: 9pt;
+  font-size: 7.5pt;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.totals {
+  align-items: flex-end;
+  margin-top: 12pt;
+}
+
+/* The totals in a muted rounded block. */
+.totals-box {
+  width: 236pt;
+  padding: 6pt 14pt;
+  border: 1pt solid var(--border);
+  border-radius: var(--radius);
+  background-color: var(--subtle);
+}
+
+.total-row {
+  flex-direction: row;
+  justify-content: space-between;
+  padding: 4pt 0;
+}
+
+.total-label {
+  color: var(--muted-foreground);
+}
+
+.total-value {
+  font-weight: 500;
+}
+
+.grand-total {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 4pt;
+  padding: 9pt 0 4pt;
+  border-top: 1pt solid var(--border);
+}
+
+.grand-total-label {
+  font-size: 9.5pt;
+  font-weight: 600;
+}
+
+.grand-total-value {
+  font-size: 13pt;
+  font-weight: 600;
+  letter-spacing: -0.3pt;
+}
+
+/* A shadcn Alert: a bordered rounded box with a title and a description. */
+.payment-note {
+  margin-top: 22pt;
+  padding: 11pt 14pt;
+}
+
+.payment-note-title {
+  margin-bottom: 3pt;
+  font-size: 8.5pt;
+  font-weight: 600;
+}
+
+.payment-note-text {
+  font-size: 8.5pt;
+  color: var(--muted-foreground);
+}
+</style>

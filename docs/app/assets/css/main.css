@@ -1,0 +1,55 @@
+/* Nuxt PDF colours: Nuxt green on slate, the same values as the site before Ginko 0.16.
+   The docs layer reads these shadcn-style tokens; its own defaults sit in @layer theme. */
+:root {
+  --primary: #00dc82;
+  --primary-foreground: light-dark(#020420, #052e16);
+  --ring: light-dark(#00a155, #00dc82);
+  --background: light-dark(#fff, oklch(12.9% 0.042 264.695));
+  --foreground: light-dark(oklch(20.8% 0.042 265.755), oklch(98.4% 0.003 247.858));
+  --card: light-dark(#fff, oklch(20.8% 0.042 265.755));
+  --popover: light-dark(#fff, oklch(20.8% 0.042 265.755));
+  --muted: light-dark(oklch(98.4% 0.003 247.858), oklch(20.8% 0.042 265.755));
+  --muted-foreground: light-dark(oklch(55.4% 0.046 257.417), oklch(70.4% 0.04 256.788));
+  --accent: light-dark(oklch(96.8% 0.007 247.896), oklch(27.9% 0.041 260.031));
+  --border: light-dark(oklch(92.9% 0.013 255.508), oklch(27.9% 0.041 260.031));
+  --radius: 0.625rem;
+}
+
+/* Code panels: the layer tints them with --primary, which turns Nuxt green into a green-grey next to the slate
+   page. Slate 900/800/700 instead. The layer sets these on its containers, so they are set there too. */
+.docs-shell,
+.docs-landing,
+.docs-blog {
+  --ginko-code-bg: oklch(20.8% 0.042 265.755);
+  --ginko-code-frame: oklch(24.5% 0.042 263);
+  --docs-code-line: oklch(31% 0.042 260);
+}
+
+/* Start page (app/pages/index.vue): text left, code tabs right; one column below 64rem. */
+.pdf-hero { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 3.5rem; align-items: center; padding-top: 5.5rem; }
+.pdf-hero h1 { margin: 0; color: var(--foreground); font-size: clamp(2.25rem, 1.5rem + 2.6vw, 3.25rem); font-weight: 700; line-height: 1.05; letter-spacing: -0.035em; text-wrap: balance; }
+.pdf-hero-lead { margin: 1.25rem 0 0; color: var(--muted-foreground); font-size: 1.125rem; line-height: 1.6; text-wrap: pretty; }
+.pdf-hero-links { display: flex; flex-wrap: wrap; gap: 0.625rem; margin-top: 2rem; }
+.pdf-hero-code { min-width: 0; }
+.pdf-hero-code > :first-child { margin-top: 0; }
+.pdf-hero-code pre { max-height: 26rem; }
+.pdf-showcase { padding-top: 5rem; }
+.pdf-showcase > h2 { margin: 0; color: var(--foreground); font-size: 1.75rem; font-weight: 700; letter-spacing: -0.025em; }
+.pdf-showcase > p { margin: 0.5rem 0 0; max-width: 40rem; color: var(--muted-foreground); text-wrap: pretty; }
+.pdf-showcase ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.5rem; margin: 2rem 0 0; padding: 0; list-style: none; }
+.pdf-showcase-page { position: relative; display: block; aspect-ratio: 210 / 297; border-radius: 0.75rem; background: light-dark(oklch(95.5% 0.006 250), oklch(25% 0.035 265)); transition: transform 0.2s ease; }
+.pdf-showcase-page:hover { transform: translateY(-3px); }
+.pdf-showcase-page img { position: absolute; inset: 0; margin: auto; max-width: calc(100% - 1.5rem); max-height: calc(100% - 1.5rem); width: auto; height: auto; border-radius: 2px; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 8px 24px rgb(0 0 0 / 0.12); }
+.pdf-showcase h3 { margin: 0.875rem 0 0; color: var(--foreground); font-size: 1rem; font-weight: 600; }
+.pdf-showcase li > p { margin: 0.25rem 0 0; color: var(--muted-foreground); font-size: 0.875rem; line-height: 1.5; }
+.pdf-showcase-links { display: flex; gap: 1rem; margin-top: 0.5rem; font-size: 0.875rem; font-weight: 500; }
+.pdf-showcase-links a { color: var(--foreground); text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
+.pdf-showcase-links a:hover { text-decoration-color: currentColor; }
+@media (prefers-reduced-motion: reduce) { .pdf-showcase-page { transition: none; } }
+@media (max-width: 63.99rem) {
+  .pdf-showcase ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pdf-hero { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; padding-top: 3.5rem; }
+}
+@media (max-width: 40rem) {
+  .pdf-hero { padding-top: 0; }
+}

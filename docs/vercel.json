@@ -3,5 +3,12 @@
   "framework": "nuxtjs",
   "buildCommand": "pnpm --dir .. docs:build",
   "outputDirectory": null,
-  "ignoreCommand": "[ -n \"$VERCEL_GIT_PREVIOUS_SHA\" ] && git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD -- . ../package.json ../pnpm-lock.yaml ../pnpm-workspace.yaml || exit 1"
+  "git": {
+    "deploymentEnabled": {
+      "renovate/**": false,
+      "changeset-release/**": false,
+      "ci/**": false
+    }
+  },
+  "ignoreCommand": "node scripts/vercel-ignore.mjs . ../package.json ../pnpm-lock.yaml ../pnpm-workspace.yaml"
 }
