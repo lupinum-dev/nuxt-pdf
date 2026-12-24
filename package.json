@@ -53,9 +53,9 @@
   "types": "./dist/types.d.mts",
   "files": [
     "dist",
+    "!dist/**/CONTRACTS.md",
     "API_REPORT.md",
     "CHANGELOG.md",
-    "CONFORMANCE.md",
     "THIRD_PARTY_NOTICES.md"
   ],
   "publishConfig": {
