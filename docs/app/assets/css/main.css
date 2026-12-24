@@ -1,9 +1,10 @@
 /* Nuxt PDF colours: Nuxt green on slate, the same values as the site before Ginko 0.16.
    The docs layer reads these shadcn-style tokens; its own defaults sit in @layer theme. */
 :root {
-  --primary: #00dc82;
-  --primary-foreground: light-dark(#020420, #052e16);
-  --ring: light-dark(#00a155, #00dc82);
+  /* Links use this colour as text, so it is darker on white: 4.9:1 instead of 1.8:1. */
+  --primary: light-dark(#00824a, #00dc82);
+  --primary-foreground: light-dark(#fff, #052e16);
+  --ring: light-dark(#00824a, #00dc82);
   --background: light-dark(#fff, oklch(12.9% 0.042 264.695));
   --foreground: light-dark(oklch(20.8% 0.042 265.755), oklch(98.4% 0.003 247.858));
   --card: light-dark(#fff, oklch(20.8% 0.042 265.755));
@@ -13,6 +14,12 @@
   --accent: light-dark(oklch(96.8% 0.007 247.896), oklch(27.9% 0.041 260.031));
   --border: light-dark(oklch(92.9% 0.013 255.508), oklch(27.9% 0.041 260.031));
   --radius: 0.625rem;
+}
+
+/* Filled buttons keep the Nuxt green in both modes. */
+.docs-button.is-primary {
+  --primary: #00dc82;
+  --primary-foreground: #020420;
 }
 
 /* Code panels: the layer tints them with --primary, which turns Nuxt green into a green-grey next to the slate
