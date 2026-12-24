@@ -46,7 +46,7 @@ const loadOnce = async (load: () => Promise<ComarkParse>): Promise<ComarkParse> 
     if (typeof code !== 'string' || !MODULE_NOT_FOUND.has(code)) throw error
     throw new NuxtPdfError(
       PDF_ERROR_CODES.RenderError,
-      'parseRichTextMarkdown needs the optional peer dependency "comark", which is not installed. Install it: pnpm add "comark@^0.9.2"',
+      'parseRichTextMarkdown needs the optional peer dependency "comark", which is not installed. Install it: pnpm add "comark@^0.11.0"',
       { cause: error },
     )
   }
