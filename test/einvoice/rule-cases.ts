@@ -194,6 +194,9 @@ export const RULE_CASES: readonly RuleCase[] = [
   }, 'kosit'),
   xr('PEPPOL-EN16931-R020', 'invoice.seller.electronicAddress', 'one-line', (invoice) => { invoice.seller.electronicAddress = undefined }, 'kosit'),
   xr('PEPPOL-EN16931-R010', 'invoice.buyer.electronicAddress', 'one-line', (invoice) => { invoice.buyer.electronicAddress = undefined }, 'kosit'),
+  xr('BR-DE-18', 'invoice.payment.terms', 'one-line', (invoice) => { invoice.payment!.terms = '#SKONTO#TAGE=14#PROZENT=2#\n' }, 'kosit'),
+  // The format is right, but the line break after the last # is missing.
+  xr('BR-DE-18', 'invoice.payment.terms', 'one-line', (invoice) => { invoice.payment!.terms = '#SKONTO#TAGE=14#PROZENT=2.00#' }, 'kosit'),
   xr('BR-DE-24-a', 'invoice.payment.means.lastDigits', 'one-line', (invoice) => { invoice.payment = { means: { type: 'card' } } }, 'kosit'),
   xr('BR-DE-24-a', 'invoice.payment.means.code', 'one-line', (invoice) => { invoice.payment = { means: { code: '54' } } }),
   xr('PEPPOL-EN16931-R061', 'invoice.payment.means.code', 'one-line', (invoice) => { invoice.payment = { means: { code: '59' } } }, 'kosit'),

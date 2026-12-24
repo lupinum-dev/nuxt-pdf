@@ -1,12 +1,68 @@
 import { describe, expect, it } from 'vitest'
 import { renderEInvoiceXml, validateEInvoice } from '../../src/runtime/einvoice'
-import type { EInvoiceProfile } from '../../src/runtime/einvoice'
+import type { EInvoice, EInvoiceProfile } from '../../src/runtime/einvoice'
 import { NuxtPdfError, PDF_ERROR_CODES } from '../../src/runtime/shared/errors'
 import { generatedInvoices } from './generate'
 import { forXRechnung, VALID_INVOICES } from './invoices'
 import { RULE_CASES } from './rule-cases'
+import { SKONTO_TERMS } from './skonto-terms'
 
 const PROFILES: readonly EInvoiceProfile[] = ['MINIMUM', 'BASIC WL', 'BASIC', 'EN 16931', 'XRECHNUNG']
+
+/** An invoice with every nested object and list, so a path can point into each. */
+const FULL_INVOICE: EInvoice = (() => {
+  const invoice = forXRechnung(VALID_INVOICES['one-line']!)
+  const vat = { category: 'standard', rate: 19 } as const
+  const reduction = { amount: 1, reason: 'Example' }
+  return {
+    ...invoice,
+    notes: ['Example note'],
+    precedingInvoices: [{ number: 'INV-0000' }],
+    delivery: { date: '2026-11-01', address: invoice.buyer.address },
+    billingPeriod: { start: '2026-11-01', end: '2026-11-30' },
+    allowances: [{ ...reduction, vat }],
+    charges: [{ ...reduction, vat }],
+    lines: [{ ...invoice.lines[0]!, allowances: [reduction], charges: [reduction], period: { start: '2026-11-01' }, standardItemId: { id: '4000001000005', scheme: '0160' } }],
+  }
+})()
+
+/** A copy of the full invoice with one value replaced, by its issue path. */
+const withValue = (path: string, value: unknown): EInvoice => {
+  const root = { invoice: structuredClone(FULL_INVOICE) }
+  const keys = path.split(/[.[\]]+/).filter(Boolean)
+  const parent = keys.slice(0, -1).reduce<object>((target, key) => Reflect.get(target, key), root)
+  Reflect.set(parent, keys.at(-1)!, value)
+  return root.invoice
+}
+
+const MALFORMED: readonly (readonly [string, unknown])[] = [
+  ['invoice', []],
+  // Objects. `null` where the rules do not read it as missing.
+  ...['seller', 'buyer', 'delivery', 'payment', 'allowances[0].vat', 'charges[0].vat', 'lines[0].vat'].flatMap(path =>
+    [[`invoice.${path}`, 'text'], [`invoice.${path}`, []]] as const),
+  ...[
+    'precedingInvoices[0]', 'seller.address', 'seller.contact', 'seller.electronicAddress', 'buyer.address',
+    'buyer.electronicAddress', 'delivery.address', 'billingPeriod', 'payment.means', 'allowances[0]', 'charges[0]',
+    'lines[0]', 'lines[0].allowances[0]', 'lines[0].charges[0]', 'lines[0].period', 'lines[0].standardItemId',
+  ].flatMap(path => [[`invoice.${path}`, null], [`invoice.${path}`, 'text']] as const),
+  // Lists.
+  ...['notes', 'precedingInvoices', 'allowances', 'charges', 'lines', 'lines[0].allowances', 'lines[0].charges']
+    .flatMap(path => [[`invoice.${path}`, {}], [`invoice.${path}`, 'text']] as const),
+  // Texts: a number, `null`, and an object that cannot become a string.
+  ['invoice.notes[0]', null],
+  ['invoice.number', 123],
+  ['invoice.type', { toString: 1, valueOf: 1 }],
+  ['invoice.buyerReference', 123],
+  ['invoice.seller.vatId', 123],
+  ['invoice.buyer.vatId', null],
+  ['invoice.seller.address.city', null],
+  ['invoice.seller.contact.phone', 123],
+  ['invoice.billingPeriod.start', { toString: 1, valueOf: 1 }],
+  ['invoice.payment.terms', 14],
+  ['invoice.payment.means.type', { toString: 1, valueOf: 1 }],
+  ['invoice.lines[0].vat.category', { toString: 1, valueOf: 1 }],
+  ['invoice.lines[0].description', 123],
+]
 
 describe('validateEInvoice', () => {
   // Catches a rule that is never reported, or reported at another field: the
@@ -61,6 +117,38 @@ describe('validateEInvoice', () => {
     expect(validateEInvoice(invoice, { profile: 'XRECHNUNG' })).toEqual([
       { rule: 'PDF-VALUE', path: 'invoice', message: 'invoice is missing. Send the invoice data as an object.' },
     ])
+  })
+
+  // A request body with a wrong type at each object, list and text the
+  // validator or the writer reads. Catches a TypeError, and an empty list for
+  // data `renderEInvoiceXml` then crashes on.
+  it.each(MALFORMED)('reports the malformed value %s = %j as PDF-VALUE', (path, value) => {
+    const invoice = withValue(path, value)
+    for (const profile of PROFILES) {
+      expect(validateEInvoice(invoice, { profile }).map(issue => `${issue.rule} ${issue.path}`)).toEqual([`PDF-VALUE ${path}`])
+    }
+  })
+
+  it('reports every malformed value of an invoice at once', () => {
+    const invoice = { ...VALID_INVOICES['one-line'], seller: { vatId: 123 }, allowances: {}, lines: [null, 'text'] }
+    expect(validateEInvoice(invoice as unknown as EInvoice, { profile: 'XRECHNUNG' }).map(issue => issue.path))
+      .toEqual(['invoice.seller.vatId', 'invoice.allowances', 'invoice.lines[0]', 'invoice.lines[1]'])
+  })
+
+  // Catches a stack overflow on a body that nests an unknown field.
+  it('does not throw for a deeply nested unknown field', () => {
+    const extra: unknown = JSON.parse(`${'['.repeat(50_000)}${']'.repeat(50_000)}`)
+    expect(validateEInvoice({ ...VALID_INVOICES['one-line']!, extra } as EInvoice, { profile: 'EN 16931' })).toEqual([])
+  })
+
+  // BR-DE-18 with the verdicts of the KoSIT validator. Catches a wrong
+  // format that passes, and free text or a valid discount that is rejected.
+  it.each(SKONTO_TERMS)('checks the cash discount terms %j (valid: %s) only in XRECHNUNG', (terms, valid) => {
+    const base = forXRechnung(VALID_INVOICES['one-line']!)
+    const invoice = { ...base, payment: { ...base.payment, terms } }
+    expect(validateEInvoice(invoice, { profile: 'XRECHNUNG' }).map(issue => `${issue.rule} ${issue.path}`))
+      .toEqual(valid ? [] : ['BR-DE-18 invoice.payment.terms'])
+    expect(validateEInvoice(invoice, { profile: 'EN 16931' })).toEqual([])
   })
 })
 

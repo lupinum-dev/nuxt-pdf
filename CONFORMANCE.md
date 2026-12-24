@@ -1164,8 +1164,11 @@ and `issues` (rule, field path, message) from `renderEInvoiceXml`,
 `computeEInvoice` and a render, on the worker and the in-process path
 (`test/einvoice/component.test.ts`, `test/worker-render.test.ts`). The rule
 cases break one rule each and expect its rule ID and field path
-(`test/einvoice/rule-cases.ts`, `validate.test.ts`); 52 of them also run through a validator (28 in
-Mustang, 24 in KoSIT), which must report the same rule.
+(`test/einvoice/rule-cases.ts`, `validate.test.ts`); 54 of them also run through a validator (28 in
+Mustang, 26 in KoSIT), which must report the same rule. A body with a wrong type
+at any nested object, list or text gives `PDF-VALUE` issues and no exception, and
+the cash discount terms (BR-DE-18) have the verdicts of KoSIT
+(`test/einvoice/skonto-terms.ts`).
 
 Evidence: `pnpm test:einvoice` (not part of `pnpm verify` or CI; it needs Java
 17 and the validator files, checked by SHA-256) runs Mustang CLI 2.26.0 and
