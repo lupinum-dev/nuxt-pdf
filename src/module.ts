@@ -199,7 +199,7 @@ export default defineNuxtModule<ModuleOptions>({
     configKey: 'pdf',
     docs: 'https://nuxt-pdf.lupinum.com',
     compatibility: {
-      nuxt: '>=4.4.8',
+      nuxt: '^4.4.8',
     },
   },
   defaults: {
