@@ -42,6 +42,8 @@ export interface EmbeddedGlyph {
   readonly id: number
   readonly advanceWidth: number
   readonly codePoints: readonly number[]
+  /** What its outline shows, when that is not `codePoints`. */
+  readonly drawnCodePoints?: readonly number[]
 }
 
 interface Embedded {
@@ -79,9 +81,8 @@ const subsetTag = (font: EmbeddableFont, index: number, glyphIds: readonly numbe
 const REPLACEMENT_CHARACTER = [0xFFFD]
 
 /**
- * The text of a glyph in NFC. A glyph drawn for a base character and a mark
- * (compose.ts) stands for both; as two characters, pdf.js read a space after
- * it. NFC is canonically the same text, and leaves every other glyph's
+ * The text of a glyph in NFC. A font can draw a base character and a mark as
+ * one glyph; as two characters, pdf.js read a space after it. NFC is canonically the same text, and leaves every other glyph's
  * characters as they are.
  */
 const composedText = (codePoints: readonly number[]): readonly number[] => {
@@ -187,9 +188,13 @@ export const createEmbeddedFonts = (file: PdfFile): EmbeddedFonts => {
           if (id === 0) unicode[0] = REPLACEMENT_CHARACTER
           if (widths[id] === undefined) {
             widths[id] = glyph.advanceWidth * scale
-            unicode[id] = composedText(glyph.codePoints)
+            unicode[id] = []
             glyphIds[id] = glyph.id
           }
+          // A glyph first drawn as a part of a letter, without characters,
+          // takes the text of a later use: a Thai font draws SARA AM with the
+          // glyph of SARA AA, which is a letter of its own in other words.
+          if (unicode[id]!.length === 0) unicode[id] = composedText(glyph.drawnCodePoints ?? glyph.codePoints)
           return hex4(id)
         },
       }

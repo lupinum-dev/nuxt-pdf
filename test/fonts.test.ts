@@ -23,7 +23,8 @@ import { renderDocument } from './engine-render'
 import { parsePdf, rasterizePdf } from '../src/test/pdf'
 import { embeddedTrueTypeFonts, openFont, openFontFile } from './font-programs'
 import { createPdfFontStore, fontStoreOf } from '../src/runtime/server/engine/fonts'
-import { embeddable } from '../src/runtime/server/engine/pdf/fonts'
+import { createPdfFile } from '../src/runtime/server/engine/pdf/file'
+import { createEmbeddedFonts, embeddable } from '../src/runtime/server/engine/pdf/fonts'
 import { layoutParagraphs } from '../src/runtime/server/engine/text'
 import type { PdfFontDataUrl } from '../src/runtime/fonts'
 import { WIN_ANSI } from '../src/runtime/shared/win-ansi'
@@ -630,6 +631,29 @@ describe('variable font weights', () => {
     })
     expect(wrong).toEqual([])
   }, 60_000)
+})
+
+describe('text of an embedded glyph', () => {
+  // Catches a letter lost from the copied text: Tahoma draws the Thai SARA AM
+  // as a ring, with the characters, and the glyph of SARA AA, without any.
+  // Each later SARA AA then read as nothing. No font of the repository splits
+  // a letter into another letter, so the glyphs are given here.
+  it('gives a glyph first drawn as a part of a letter the text of a later use', async () => {
+    const store = fontStoreOf(createPdfFontStore([{ family: 'Roboto', src: `data:font/ttf;base64,${(await readFile(fixtureFont)).toString('base64')}` as PdfFontDataUrl }]))
+    await store.load({ fontFamily: 'Roboto' })
+    const font = store.getFont({ fontFamily: 'Roboto' }).data!
+    const file = createPdfFile({ version: '1.7', compress: false })
+    const embedded = createEmbeddedFonts(file)
+    const { encode } = embedded.use(embeddable(font))
+    const { id, advanceWidth } = font.glyphForCodePoint(0x61)
+
+    const part = encode({ id, advanceWidth, codePoints: [] })
+    expect(encode({ id, advanceWidth, codePoints: [0x61] })).toBe(part)
+    encode({ id, advanceWidth, codePoints: [] })
+    embedded.finish()
+
+    expect(Buffer.from(file.finish(file.set({}), file.set({}))).toString('latin1')).toContain(`<${part}><0061>`)
+  })
 })
 
 // pdfkit kept one font object per PostScript name, so a second font file of

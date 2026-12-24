@@ -15,8 +15,9 @@ import { assertSfnt, decodeWoff2, isWoff2 } from './woff2'
 // fontkit's Thai shaper splits SARA AM (U+0E33) into two characters and moves
 // the first before the tone mark. The second is then the glyph of SARA AA
 // (U+0E32), and a PDF gives a glyph one text, so one of the two letters would
-// read wrong. The default shaper keeps the letter; the font's own
-// substitutions place it.
+// read wrong. The default shaper keeps the letter, as with fontkit 2. The price
+// is on the page: in Tahoma and Noto Sans Lao the ring of a SARA AM after a
+// tone mark is drawn above that mark, not below it (CONFORMANCE.md).
 fontkit.registerShaper(DefaultShaper, ['thai', 'lao '])
 
 declare const pdfFontStoreBrand: unique symbol
@@ -31,7 +32,10 @@ export type PdfFontStore = {
  * read of it. `codePoints` are the characters it draws; none for a part of a
  * letter, such as the dot of an Arabic letter. `advanceWidth` is in font units.
  */
-export type FontkitGlyph = Readonly<Pick<fontkit.Glyph, 'id' | 'codePoints' | 'advanceWidth' | 'isLigature' | 'isMark'>>
+export type FontkitGlyph = Readonly<Pick<fontkit.Glyph, 'id' | 'codePoints' | 'advanceWidth' | 'isLigature' | 'isMark'>> & {
+  /** What its outline shows, when `codePoints` are other characters of the text (`glyphWithCodePoints`). */
+  readonly drawnCodePoints?: readonly number[]
+}
 
 /** Where shaping puts a glyph, in font units. */
 export interface Position {
@@ -177,12 +181,14 @@ export const fontProgramOf = (font: object): object => fontPrograms.get(font) ??
 /**
  * A glyph that stands for other characters: a precomposed glyph drawn for a
  * base character and its marks (compose.ts), or none for the rest of its
- * composed form. The line string and the text layer read these characters.
+ * composed form. The line string reads these characters. The text layer reads
+ * `drawnCodePoints`: a PDF gives a glyph one text, so the "a" of an "ạ" that
+ * the font draws in two parts must stay "a" for the other words.
  */
 export const glyphWithCodePoints = (glyph: Glyph, codePoints: number[]): Glyph =>
   'isMark' in glyph
     // Over the font's cached glyph: the outline and metrics stay that glyph's.
-    ? Object.create(glyph, { codePoints: { value: codePoints, enumerable: true } })
+    ? Object.create(glyph, { codePoints: { value: codePoints, enumerable: true }, drawnCodePoints: { value: glyph.codePoints } })
     : { ...glyph, codePoints }
 
 /** fontkit's glyph caches: by id, and by id and code points. */

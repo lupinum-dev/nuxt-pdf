@@ -688,7 +688,13 @@ page with `wrap={false}` or an automatic height.
   correctly but extraction can detach mark association (experimental), and a
   mark the font lacks is a missing character (`.notdef`, U+FFFD,
   `PDF_GLYPH_MISSING`) (`test/text-layout.test.ts`, "combining marks the font
-  lacks");
+  lacks"). A letter that the font lacks but can draw from its parts, such as
+  "ạ" from "a" and a dot below, is drawn that way and is not missing
+  (`test/international-text.test.ts`);
+- Thai and Lao are not tested: the repository has no font for them. A SARA AM
+  after a tone mark, as in "น้ำ", is drawn with its ring above the tone mark
+  and not below it (seen with Tahoma and Noto Sans Lao), and its copied text
+  can hold an extra SARA AA;
 - a font weight needs its face: a static face paints only its registered
   weight, and a weight without a face fails with `PDF_LAYOUT_ERROR` that names
   the node and lists the faces (`test/engine.test.ts`);
