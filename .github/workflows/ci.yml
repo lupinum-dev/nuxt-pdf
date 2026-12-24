@@ -145,6 +145,33 @@ jobs:
       - run: pnpm dev:prepare
       - run: pnpm test:pdfa
 
+  # Generated e-invoices checked by the official validators. scripts/test-einvoice.mjs compares the SHA-256 of each
+  # downloaded file before it runs. The runner image has Java 17.
+  einvoice:
+    name: e-invoices (Mustang, KoSIT)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NUXT_PDF_VALIDATORS_DIR: ${{ github.workspace }}/.validators
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: corepack enable pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm dev:prepare
+      - name: Download the validators
+        run: |
+          get() { curl -sSfL --retry 3 --create-dirs -o "$NUXT_PDF_VALIDATORS_DIR/$1" "https://github.com/$2"; }
+          get mustang-cli-2.26.0/Mustang-CLI-2.26.0.jar ZUGFeRD/mustangproject/releases/download/core-2.26.0/Mustang-CLI-2.26.0.jar
+          get kosit-validator-1.6.3/validator-1.6.3-standalone.jar itplr-kosit/validator/releases/download/v1.6.3/validator-1.6.3-standalone.jar
+          get xrechnung-config-2026-08-31/xrechnung-3.0.2-validator-configuration-2026-08-31.zip itplr-kosit/validator-configuration-xrechnung/releases/download/v2026-08-31/xrechnung-3.0.2-validator-configuration-2026-08-31.zip
+      - run: pnpm test:einvoice
+
   # Wall time as a loose ceiling (3 times the reviewed values) and the memory
   # budget (internals/performance.md). The exact budget is the counted work
   # in the main suite (test/work-budget.test.ts); this job catches what a
@@ -192,7 +219,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [check, node, invariants, raster, pdfa, performance, windows]
+    needs: [check, node, invariants, raster, pdfa, einvoice, performance, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:

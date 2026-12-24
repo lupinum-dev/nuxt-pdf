@@ -65,8 +65,8 @@ The "Agent setup" section of the README tells those agents how to add a
 pointer to it. Keep the `./agent-docs` export and that section.
 
 CI also runs the tests on the Node floor and the newest Node major, the raster
-suite in a pinned Linux image, the veraPDF PDF/A suite (`pnpm test:pdfa`), and
-the path and asset tests on Windows.
+suite in a pinned Linux image, the veraPDF PDF/A suite (`pnpm test:pdfa`),
+the e-invoice validators (`pnpm test:einvoice`), and the path and asset tests on Windows.
 
 ## Hard rules
 

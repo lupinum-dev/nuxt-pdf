@@ -1,5 +1,5 @@
 // Validates the generated e-invoice XML of test/einvoice/validators.test.ts
-// with the official validators. Not part of `pnpm verify`. It needs Java 17 or
+// with the official validators. CI runs it; `pnpm verify` does not. It needs Java 17 or
 // newer and the validator files below in NUXT_PDF_VALIDATORS_DIR (default
 // ~/.cache/nuxt-pdf-validators), checked by SHA-256. Without them this fails
 // with a message that names what is missing; it never skips and never
