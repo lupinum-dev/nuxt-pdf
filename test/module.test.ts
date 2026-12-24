@@ -10,7 +10,7 @@ import { parsePdf } from '../src/test/pdf'
 describe('Nuxt module metadata', () => {
   it('matches the Nuxt peer range published to users', async () => {
     await expect(NuxtPdf.getMeta!()).resolves.toMatchObject({
-      compatibility: { nuxt: '>=4.4.8' },
+      compatibility: { nuxt: '^4.4.8' },
     })
   })
 
