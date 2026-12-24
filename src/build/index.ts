@@ -150,8 +150,8 @@ export async function buildPdfRegistry(options: BuildPdfRegistryOptions): Promis
 async function emitDeclarations(rootDir: string, outDir: string, templates: PdfTemplate[]): Promise<void> {
   // Vue owns prop inference. Only the build uses vue-tsc; backend consumers use tsc.
   // Both are optional peers; a missing one fails here with an install hint.
-  const ts = await loadOptionalPeer('typescript', 'to rewrite the imports of the emitted template types', async () => (await import('typescript')).default)
-  const vueTsc = await loadOptionalPeer('vue-tsc', 'to emit the prop types of PDF templates', () => createRequire(import.meta.url).resolve('vue-tsc/bin/vue-tsc.js'))
+  const ts = await loadOptionalPeer('typescript', '~5.9.3', 'to rewrite the imports of the emitted template types', async () => (await import('typescript')).default)
+  const vueTsc = await loadOptionalPeer('vue-tsc', '^3.3.3', 'to emit the prop types of PDF templates', () => createRequire(import.meta.url).resolve('vue-tsc/bin/vue-tsc.js'))
   const temporary = await mkdtemp(join(outDir, '.types-'))
   try {
     const globals = join(temporary, 'authoring.d.ts')

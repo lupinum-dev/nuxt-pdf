@@ -221,7 +221,7 @@ describe('the comark package', () => {
     const missing = Object.assign(new Error('Cannot find package \'comark\''), { code: 'ERR_MODULE_NOT_FOUND' })
     expect(await rejection(() => loadComarkParser(() => Promise.reject(missing)))).toMatchObject({
       code: PDF_ERROR_CODES.RenderError,
-      message: 'parseRichTextMarkdown needs the optional peer dependency "comark", which is not installed. Install it: pnpm add comark',
+      message: 'parseRichTextMarkdown needs the optional peer dependency "comark", which is not installed. Install it: pnpm add "comark@^0.9.2"',
       cause: missing,
     })
     const broken = new SyntaxError('Unexpected token')

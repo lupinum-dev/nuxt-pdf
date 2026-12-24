@@ -456,11 +456,11 @@ export { NuxtPdfError, PDF_ERROR_CODES, computeEInvoice, renderEInvoiceXml, vali
 describe('optional build peers', () => {
   it('names the missing peer and how to install it, and keeps other load errors', async () => {
     const missing = Object.assign(new Error('Cannot find package \'vue-tsc\''), { code: 'ERR_MODULE_NOT_FOUND' })
-    await expect(loadOptionalPeer('vue-tsc', 'to emit the prop types of PDF templates', () => {
+    await expect(loadOptionalPeer('vue-tsc', '^3.3.3', 'to emit the prop types of PDF templates', () => {
       throw missing
-    })).rejects.toThrow('@lupinum/nuxt-pdf/build needs "vue-tsc" to emit the prop types of PDF templates. Install it: pnpm add -D vue-tsc')
+    })).rejects.toThrow('@lupinum/nuxt-pdf/build needs "vue-tsc" to emit the prop types of PDF templates. Install it: pnpm add -D "vue-tsc@^3.3.3"')
     const broken = new SyntaxError('Unexpected token')
-    await expect(loadOptionalPeer('typescript', 'to read types', () => Promise.reject(broken))).rejects.toBe(broken)
+    await expect(loadOptionalPeer('typescript', '~5.9.3', 'to read types', () => Promise.reject(broken))).rejects.toBe(broken)
   })
 })
 

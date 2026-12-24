@@ -415,7 +415,7 @@ const parsed = await parseRichTextMarkdown('## Outside Nitro').then(content => c
 if (${versions.comark !== undefined}) {
   if (!Array.isArray(parsed) || parsed[0]?.type !== 'heading') throw new Error('Packed parseRichTextMarkdown returned ' + String(parsed))
 }
-else if (parsed?.code !== 'PDF_RENDER_ERROR' || !String(parsed.message).includes('pnpm add comark')) {
+else if (parsed?.code !== 'PDF_RENDER_ERROR' || !String(parsed.message).includes('pnpm add "comark@')) {
   throw new Error('Packed parseRichTextMarkdown without comark returned ' + String(parsed?.message ?? parsed))
 }
 `)
@@ -457,7 +457,7 @@ const assertMarkdownRoute = async ({ bytes, headers, status }, hasComark) => {
   assert(status === 200, `Production Markdown route returned ${status}: ${bytes.toString().slice(0, 300)}`)
   if (!hasComark) {
     const body = JSON.parse(bytes.toString())
-    assert(body.code === 'PDF_RENDER_ERROR' && body.message.includes('pnpm add comark'), `Production Markdown route without comark answered ${JSON.stringify(body)}.`)
+    assert(body.code === 'PDF_RENDER_ERROR' && body.message.includes('pnpm add "comark@'), `Production Markdown route without comark answered ${JSON.stringify(body)}.`)
     return
   }
   assert(headers.get('content-type') === 'application/pdf', 'Production Markdown route did not return a PDF.')
