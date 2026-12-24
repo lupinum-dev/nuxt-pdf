@@ -119,9 +119,9 @@ const require_ = createRequire(import.meta.url)
 let pdfJsPromise: Promise<PdfJs> | undefined
 let canvasModule: CanvasModule | undefined
 
-const missingPeerMessage = (name: string): string =>
+const missingPeerMessage = (name: string, range: string): string =>
   `@lupinum/nuxt-pdf/test needs the optional peer dependency "${name}", which is not installed. `
-  + `Install it in the project under test, e.g. \`pnpm add -D ${name}\`.`
+  + `Install it in the project under test, e.g. \`pnpm add -D "${name}@${range}"\`.`
 
 const isModuleNotFound = (error: unknown): boolean =>
   typeof error === 'object' && error !== null
@@ -137,7 +137,7 @@ function loadCanvas(): CanvasModule {
   }
   catch (error) {
     if (isModuleNotFound(error)) {
-      throw new Error(missingPeerMessage('@napi-rs/canvas'), { cause: error })
+      throw new Error(missingPeerMessage('@napi-rs/canvas', '^0.1.97'), { cause: error })
     }
     throw error
   }
@@ -520,7 +520,7 @@ async function getPdfJs(): Promise<PdfJs> {
     pdfJsPromise = import('pdfjs-dist/legacy/build/pdf.mjs').catch((error: unknown) => {
       pdfJsPromise = undefined
       if (isModuleNotFound(error)) {
-        throw new Error(missingPeerMessage('pdfjs-dist'), { cause: error })
+        throw new Error(missingPeerMessage('pdfjs-dist', '^6.2.108'), { cause: error })
       }
       throw error
     })

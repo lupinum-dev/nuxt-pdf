@@ -1091,8 +1091,9 @@ The tests verify:
   module-scope macro rules, so imports are supported while setup-local bindings
   fail compilation before they can leak or throw at runtime;
 - absence of development preview behavior in production; and
-- absence of React PDF engine code from the Nuxt client bundle and React
-  renderer runtimes from production dependencies.
+- absence of the PDF engine's dependencies from the Nuxt client bundle (a scan
+  for their names, not for every internal function) and of React renderer
+  runtimes from production dependencies.
 
 `test/letter-playground.test.ts` renders the playground business letter from its
 SFC on one A4 page and reads back the text positions of DIN 5008 form B: the
@@ -1164,8 +1165,12 @@ and `issues` (rule, field path, message) from `renderEInvoiceXml`,
 `computeEInvoice` and a render, on the worker and the in-process path
 (`test/einvoice/component.test.ts`, `test/worker-render.test.ts`). The rule
 cases break one rule each and expect its rule ID and field path
-(`test/einvoice/rule-cases.ts`, `validate.test.ts`); 52 of them also run through a validator (28 in
-Mustang, 24 in KoSIT), which must report the same rule.
+(`test/einvoice/rule-cases.ts`, `validate.test.ts`); 54 of them also run through a validator (28 in
+Mustang, 26 in KoSIT), which must report the same rule. A body with a wrong type
+at any nested object, list or text gives `PDF-VALUE` issues and no exception. A
+`null` that the rules read as missing keeps its rule ID: `seller.name: null` gives
+`BR-06` and `lines: null` gives `BR-16`. The cash discount terms (BR-DE-18) have the verdicts of KoSIT
+(`test/einvoice/skonto-terms.ts`).
 
 Evidence: `pnpm test:einvoice` (not part of `pnpm verify` or CI; it needs Java
 17 and the validator files, checked by SHA-256) runs Mustang CLI 2.26.0 and
@@ -1805,7 +1810,7 @@ Layout and serialization run in a worker thread (`test/worker-render.test.ts`):
 
 The module builds under a serverless Nitro preset (`test/serverless-build.test.ts`
 builds the basic fixture with `NITRO_PRESET=vercel`): the build succeeds, the
-React PDF engine lands in the server function bundle, the `.vercel/output`
+PDF engine of this package lands in the server function bundle, the `.vercel/output`
 serverless structure is emitted, and no React renderer runtime leaks into the
 bundle. This claims exactly that it **builds** under the vercel preset;
 execution is verified on node-server (`test/production.test.ts`). The Vercel

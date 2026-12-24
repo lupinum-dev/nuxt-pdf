@@ -11,6 +11,7 @@ import { GENERATED_SEED, generatedInvoices } from './generate'
 import { forXRechnung, VALID_INVOICES } from './invoices'
 import { renderInvoicePdf } from './render-pdf'
 import { RULE_CASES } from './rule-cases'
+import { SKONTO_TERMS } from './skonto-terms'
 
 // `pnpm test:einvoice` checks Java and the validator files, then sets these;
 // `pnpm test` skips this file.
@@ -258,6 +259,10 @@ describe.runIf(MUSTANG_JAR !== undefined && KOSIT_JAR !== undefined && XRECHNUNG
     CROSS_CHECKS.forEach((entry, index) => {
       if (entry.validator === 'kosit') xrechnung[crossCheckKey(index)] = writeEInvoiceXml(entry.invoice, entry.profile)
     })
+    for (const [index, [terms]] of SKONTO_TERMS.entries()) {
+      const invoice = forXRechnung(VALID_INVOICES['one-line']!)
+      xrechnung[`skonto-${index}`] = writeEInvoiceXml({ ...invoice, payment: { ...invoice.payment, terms } }, 'XRECHNUNG')
+    }
     // KoSIT first, then Mustang: at most two JVMs at a time.
     kosit = await validateAllWithKosit(KOSIT_JAR!, XRECHNUNG_CONFIG_DIR!, directory, xrechnung)
 
@@ -297,6 +302,13 @@ describe.runIf(MUSTANG_JAR !== undefined && KOSIT_JAR !== undefined && XRECHNUNG
   it.each(Object.keys(VALID_INVOICES))('%s with the XRechnung fields is accepted by KoSIT as XRECHNUNG', (name) => {
     const result = kosit[`xr-${name}`]!
     expect({ accepted: result.accepted, errors: result.errors }).toEqual({ accepted: true, errors: [] })
+  })
+
+  // Catches a BR-DE-18 check that differs from the KoSIT rule in either
+  // direction: validate.test.ts expects the same verdicts.
+  it.each(SKONTO_TERMS.map(([terms, valid], index) => [terms, valid, index] as const))('KoSIT judges the cash discount terms %j as valid: %s', (_terms, valid, index) => {
+    const result = kosit[`skonto-${index}`]!
+    expect({ accepted: result.accepted, errors: result.errors }).toEqual({ accepted: valid, errors: valid ? [] : ['BR-DE-18'] })
   })
 
   // Catches combinations the fixtures do not cover: generated invoices must

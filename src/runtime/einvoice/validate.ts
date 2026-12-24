@@ -18,6 +18,7 @@ import {
 } from './codes'
 import { DECIMALS } from './compute'
 import { compare, type Decimal, type DecimalInput, parseDecimal, ZERO } from './decimal'
+import { invoiceShapeIssues } from './shape'
 import type {
   EInvoice,
   EInvoiceAddress,
@@ -55,13 +56,38 @@ const RULE_PREFIX: Readonly<Record<EInvoiceVatCategory, string>> = {
 const blank = (value: unknown): boolean => typeof value !== 'string' || value.trim() === ''
 const has = (value: unknown): boolean => !blank(value)
 
+/** No `EInvoice` field lies deeper; a body can nest unknown fields without limit. */
+const MAX_TEXT_DEPTH = 8
+
+// BR-DE-18, `XR-SKONTO-REGEX` of the KoSIT rules (XRechnung-CII-validation.xsl).
+const SKONTO_LINE = /^#SKONTO#TAGE=\d+#PROZENT=\d+\.\d{2}(?:#BASISBETRAG=-?\d+\.\d{2})?#[ \t]*$/
+
+/**
+ * What breaks BR-DE-18 in the payment terms, or `undefined`. It follows the
+ * KoSIT test: every line that starts with `#` is a cash discount (Skonto) line
+ * in the fixed format, and a line break follows the last `#…#`. Terms without
+ * such a line are free text.
+ */
+const skontoProblem = (terms: string): string | undefined => {
+  // An XML parser reads every line break as "\n". Whitespace is that of XPath,
+  // which is narrower than that of JavaScript.
+  const text = terms.replace(/\r\n?/g, '\n')
+  const lines = text.split('\n').map(line => line.replace(/^[ \t]+/, '')).filter(line => line.startsWith('#'))
+  if (lines.length === 0) return undefined
+  const wrong = lines.find(line => !SKONTO_LINE.test(line))
+  if (wrong !== undefined) return `has the line ${JSON.stringify(wrong)}`
+  return /^[ \t\n]*\n/.test(text.split(/#[^\n]+#/).at(-1)!) ? undefined : 'has no line break directly after the last #'
+}
+
 /**
  * Check invoice data against the business rules of EN 16931 and, for
  * XRECHNUNG, the BR-DE rules of XRechnung 3.0. Returns every problem found,
  * each with the rule id (`BR-16`, `BR-DE-15`, or `PDF-VALUE` for a malformed
  * number, date or text), the field path and what to do; an empty list means
  * `renderEInvoiceXml` writes the XML. It never throws for invoice content, nor
- * for a missing invoice, so a form can show the issues.
+ * for a missing invoice, so a form can show the issues. If a field has the
+ * wrong type, such as a number for a text, only those fields are reported: the
+ * rules cannot read such an invoice.
  *
  * The rules of EN 16931 apply to the invoice data in every profile, because
  * the lower Factur-X profiles are projections of the same full invoice.
@@ -74,6 +100,9 @@ export const validateEInvoice = (invoice: EInvoice, options: ValidateEInvoiceOpt
   if (invoice === null || typeof invoice !== 'object') {
     return [{ rule: 'PDF-VALUE', path: 'invoice', message: 'invoice is missing. Send the invoice data as an object.' }]
   }
+  const malformed = invoiceShapeIssues(invoice)
+  if (malformed.length > 0) return malformed
+
   const issues: EInvoiceIssue[] = []
   const issue = (rule: string, path: string, message: string): void => {
     issues.push({ rule, path, message })
@@ -93,22 +122,28 @@ export const validateEInvoice = (invoice: EInvoice, options: ValidateEInvoiceOpt
       return undefined
     }
   }
+  /** A number the invoice must have; `missingRule` is the rule that requires it. */
+  const requiredNumber = (value: DecimalInput | undefined, path: string, decimals: number, missingRule: string, rule?: string): Decimal | undefined => {
+    if (value === undefined) issue(missingRule, path, `${path} is missing. Give a number or a decimal string such as "12.50".`)
+    return number(value, path, decimals, rule)
+  }
   const date = (value: unknown, path: string): string | undefined => {
     if (value === undefined) return undefined
     if (typeof value === 'string' && isCalendarDate(value)) return value
     issue('PDF-VALUE', path, `${path} must be a calendar date written as "YYYY-MM-DD", got ${JSON.stringify(value)}.`)
     return undefined
   }
-  const walkText = (value: unknown, path: string): void => {
+  const walkText = (value: unknown, path: string, depth = 0): void => {
+    if (depth > MAX_TEXT_DEPTH) return
     if (typeof value === 'string') {
       const bad = forbiddenXmlCharacter(value)
       if (bad !== undefined) issue('PDF-VALUE', path, `${path} has the character ${bad}, which XML does not allow. Remove it.`)
     }
     else if (Array.isArray(value)) {
-      value.forEach((entry, index) => walkText(entry, `${path}[${index}]`))
+      value.forEach((entry, index) => walkText(entry, `${path}[${index}]`, depth + 1))
     }
     else if (typeof value === 'object' && value !== null) {
-      for (const [key, entry] of Object.entries(value)) walkText(entry, `${path}.${key}`)
+      for (const [key, entry] of Object.entries(value)) walkText(entry, `${path}.${key}`, depth + 1)
     }
   }
   walkText(invoice, 'invoice')
@@ -169,7 +204,7 @@ export const validateEInvoice = (invoice: EInvoice, options: ValidateEInvoiceOpt
       return
     }
     if (value.category === 'standard') {
-      const rate = number(value.rate, `${path}.rate`, DECIMALS.rate)
+      const rate = requiredNumber(value.rate, `${path}.rate`, DECIMALS.rate, positiveRateRule)
       if (rate !== undefined && compare(rate, ZERO) <= 0) {
         issue(positiveRateRule, `${path}.rate`, `${path}.rate must be above 0 for the standard category. Use { category: 'zero' } for a zero rate.`)
       }
@@ -226,8 +261,8 @@ export const validateEInvoice = (invoice: EInvoice, options: ValidateEInvoiceOpt
     const path = `invoice.lines[${index}]`
     if (line.id !== undefined && blank(line.id)) issue('BR-21', `${path}.id`, `${path}.id is empty. Give the line identifier or leave it out to use the position.`)
     if (blank(line.name)) issue('BR-25', `${path}.name`, `${path}.name is missing. Give the item name.`)
-    number(line.quantity, `${path}.quantity`, DECIMALS.quantity)
-    const price = number(line.netPrice, `${path}.netPrice`, DECIMALS.price)
+    requiredNumber(line.quantity, `${path}.quantity`, DECIMALS.quantity, 'BR-22')
+    const price = requiredNumber(line.netPrice, `${path}.netPrice`, DECIMALS.price, 'BR-26')
     if (price !== undefined && compare(price, ZERO) < 0) {
       issue('BR-27', `${path}.netPrice`, `${path}.netPrice must not be negative. Put a reduction in ${path}.allowances or use a negative quantity.`)
     }
@@ -238,11 +273,11 @@ export const validateEInvoice = (invoice: EInvoice, options: ValidateEInvoiceOpt
     unit(line.unit, `${path}.unit`)
     vat(line.vat, `${path}.vat`, 'line', 'BR-S-05')
     for (const [at, allowance] of (line.allowances ?? []).entries()) {
-      number(allowance.amount, `${path}.allowances[${at}].amount`, DECIMALS.amount, 'BR-DEC-24')
+      requiredNumber(allowance.amount, `${path}.allowances[${at}].amount`, DECIMALS.amount, 'BR-41', 'BR-DEC-24')
       if (blank(allowance.reason)) issue('BR-42', `${path}.allowances[${at}].reason`, `${path}.allowances[${at}].reason is missing. Say why the allowance is given.`)
     }
     for (const [at, charge] of (line.charges ?? []).entries()) {
-      number(charge.amount, `${path}.charges[${at}].amount`, DECIMALS.amount, 'BR-DEC-27')
+      requiredNumber(charge.amount, `${path}.charges[${at}].amount`, DECIMALS.amount, 'BR-43', 'BR-DEC-27')
       if (blank(charge.reason)) issue('BR-44', `${path}.charges[${at}].reason`, `${path}.charges[${at}].reason is missing. Say what the charge is for.`)
     }
     period(line.period, `${path}.period`, 'BR-CO-20', 'BR-30')
@@ -266,13 +301,13 @@ export const validateEInvoice = (invoice: EInvoice, options: ValidateEInvoiceOpt
 
   for (const [index, allowance] of (invoice.allowances ?? []).entries()) {
     const path = `invoice.allowances[${index}]`
-    number(allowance.amount, `${path}.amount`, DECIMALS.amount, 'BR-DEC-01')
+    requiredNumber(allowance.amount, `${path}.amount`, DECIMALS.amount, 'BR-31', 'BR-DEC-01')
     if (blank(allowance.reason)) issue('BR-33', `${path}.reason`, `${path}.reason is missing. Say why the allowance is given.`)
     vat(allowance.vat, `${path}.vat`, 'allowance', 'BR-S-06')
   }
   for (const [index, charge] of (invoice.charges ?? []).entries()) {
     const path = `invoice.charges[${index}]`
-    number(charge.amount, `${path}.amount`, DECIMALS.amount, 'BR-DEC-05')
+    requiredNumber(charge.amount, `${path}.amount`, DECIMALS.amount, 'BR-36', 'BR-DEC-05')
     if (blank(charge.reason)) issue('BR-38', `${path}.reason`, `${path}.reason is missing. Say what the charge is for.`)
     vat(charge.vat, `${path}.vat`, 'charge', 'BR-S-07')
   }
@@ -417,6 +452,10 @@ export const validateEInvoice = (invoice: EInvoice, options: ValidateEInvoiceOpt
     }
     if (seller.electronicAddress === undefined) issue('PEPPOL-EN16931-R020', 'invoice.seller.electronicAddress', 'XRechnung needs the seller\'s electronic address. Give invoice.seller.electronicAddress, for example { email }.')
     if (buyer.electronicAddress === undefined) issue('PEPPOL-EN16931-R010', 'invoice.buyer.electronicAddress', 'XRechnung needs the buyer\'s electronic address. Give invoice.buyer.electronicAddress, for example { email }.')
+    const skonto = invoice.payment?.terms === undefined ? undefined : skontoProblem(invoice.payment.terms)
+    if (skonto !== undefined) {
+      issue('BR-DE-18', 'invoice.payment.terms', `invoice.payment.terms ${skonto}. In XRechnung, a line that starts with # is a cash discount: write "#SKONTO#TAGE=14#PROZENT=2.00#", with "BASISBETRAG=100.00#" at the end for a part of the amount, and end it with a line break.`)
+    }
   }
 
   return issues

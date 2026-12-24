@@ -264,7 +264,7 @@ operator configures an explicit HTTPS allowlist.
 Install the optional test dependencies:
 
 ```bash
-pnpm add -D pdfjs-dist @napi-rs/canvas
+pnpm add -D "pdfjs-dist@^6.2.108" "@napi-rs/canvas@^0.1.97"
 ```
 
 Render the real template in a test:
