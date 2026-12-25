@@ -612,10 +612,11 @@ describe('hyphenation patterns by language (D41)', () => {
     }
   }, 60_000)
 
-  // Catches a new version of hyphen that gives Nynorsk its own patterns: `nn` loads the file of `nb`.
-  it('finds the same patterns in the files of nb and nn', () => {
+  // Catches a new version of hyphen that gives `nn` or `no` its own patterns: both load the file of `nb`.
+  it('finds the same patterns in the files of nb, nn and no', () => {
     const patterns = (file: string): unknown => createRequire(import.meta.url)(`hyphen/patterns/${file}.js`)
     expect(patterns('nn')).toEqual(patterns('nb'))
+    expect(patterns('no')).toEqual(patterns('nb'))
   })
 })
 
