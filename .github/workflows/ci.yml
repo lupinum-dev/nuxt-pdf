@@ -15,38 +15,59 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Keep the commands of `check` and `task` in sync with the `verify` script in package.json.
 jobs:
+  # The short checks share one machine: each needs seconds, but every job waits for a runner.
+  # Every step runs even when an earlier one failed, so one run shows all problems.
   check:
-    name: ${{ matrix.task }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        # Keep in sync with the `verify` script in package.json.
-        task: [lint, typecheck, 'test:docs', test, 'test:production', build, audit]
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          # lint compares the pull request with origin/main.
-          fetch-depth: ${{ matrix.task == 'lint' && '0' || '1' }}
+          fetch-depth: 0 # lint compares the pull request with origin/main
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
           check-latest: true
           package-manager-cache: false
       - run: corepack enable pnpm
-      - if: matrix.task != 'audit'
-        run: pnpm install --frozen-lockfile
-      - if: matrix.task != 'audit' && matrix.task != 'build'
+      - run: pnpm install --frozen-lockfile
+      - if: ${{ !cancelled() }}
+        run: pnpm lint
+      - if: ${{ !cancelled() }}
+        run: pnpm typecheck
+      - if: ${{ !cancelled() }}
+        run: pnpm test:docs
+      # Only production advisories that reach a published package block releases.
+      - if: ${{ !cancelled() }}
+        run: node scripts/audit-deps.mjs
+
+  task:
+    name: ${{ matrix.task }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [test, 'test:production', build]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          check-latest: true
+          package-manager-cache: false
+      - run: corepack enable pnpm
+      - run: pnpm install --frozen-lockfile
+      - if: matrix.task != 'build'
         run: pnpm ${{ matrix.task }}
       # The packed-package checks install the tarball of `pnpm build` into fresh Nuxt apps.
       - if: matrix.task == 'build'
         run: pnpm build && pnpm test:api && pnpm test:packed
-      # Only production advisories that reach a published package block releases.
-      - if: matrix.task == 'audit'
-        run: node scripts/audit-deps.mjs
 
   # The supported Node floor and the newest supported Node major.
   node:
@@ -219,7 +240,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [check, node, invariants, raster, pdfa, einvoice, performance, windows]
+    needs: [check, task, node, invariants, raster, pdfa, einvoice, performance, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
