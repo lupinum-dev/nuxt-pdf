@@ -2,7 +2,7 @@
 // The start page with the code beside the hero, as before Ginko 0.16. The layer's start page (DocsLanding) puts the
 // hero in one centred column and the free text below the features; here the free text (the template, route and
 // preview tabs in content/home.md) sits on the right of the hero. All copy still comes from content/home.md.
-const home = useGinko("home");
+const home = await useGinko("home");
 const data = computed(() => home.value.data);
 const { t } = useI18n();
 useGinkoSeo(() => ({ title: data.value.title, description: data.value.description }));
@@ -15,7 +15,7 @@ const copyInstall = async () => {
 };
 const trackPdf = (id: string) => window.plausible?.("Showcase PDF opened", { props: { document: id } });
 // A route link (`$docs.<page>`) goes through the docs router; a URL stays as written.
-const { href } = useDocsSite();
+const { href } = await useDocsSite();
 const to = (raw: string) => (raw.startsWith("$") ? href(raw) : raw);
 const external = (raw: string) => /^https?:\/\//.test(raw);
 
