@@ -5,6 +5,7 @@
 //   pnpm vitest run test/text-layout.test.ts                       fixed seed, 200 texts
 //   NUXT_PDF_TEXT_RUNS=5000 NUXT_PDF_TEXT_SEED=7 pnpm vitest run test/text-layout.test.ts
 import { readdirSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import fc from 'fast-check'
 import hyphen from 'hyphen'
 import german from 'hyphen/patterns/de-1996.js'
@@ -631,6 +632,13 @@ describe('hyphenation patterns by language (D41)', () => {
       expect(wrapWords({ string: 'internationalization', runs: [{ start: 0, end: 20, attributes: {} }] }, wordPartsOf(true, key)).syllables.join(''), file).toBe('internationalization')
     }
   }, 60_000)
+
+  // Catches a new version of hyphen that gives `nn` or `no` its own patterns: both load the file of `nb`.
+  it('finds the same patterns in the files of nb, nn and no', () => {
+    const patterns = (file: string): unknown => createRequire(import.meta.url)(`hyphen/patterns/${file}.js`)
+    expect(patterns('nn')).toEqual(patterns('nb'))
+    expect(patterns('no')).toEqual(patterns('nb'))
+  })
 })
 
 describe('ragged text (D42)', () => {

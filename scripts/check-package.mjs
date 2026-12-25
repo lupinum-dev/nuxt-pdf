@@ -16,7 +16,6 @@ const expectedRelease = {
 }
 
 const requiredFiles = [
-  'API_REPORT.md',
   'CHANGELOG.md',
   'LICENSE',
   'README.md',
@@ -50,8 +49,8 @@ const forbiddenPrefixes = [
   'tmp/',
 ]
 
-/** Evidence for maintainers. The documentation links to it on GitHub. */
-const maintainerFiles = ['CONFORMANCE.md', 'CONTRACTS.md']
+/** Evidence and records for maintainers, on GitHub. */
+const maintainerFiles = ['API_REPORT.md', 'CONFORMANCE.md', 'CONTRACTS.md']
 
 const textExtensions = new Set([
   '.cts',
