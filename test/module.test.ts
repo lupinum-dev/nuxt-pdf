@@ -114,6 +114,9 @@ const [nodeMajor = 0, nodeMinor = 0] = process.versions.node.split('.').map(Numb
 const nuxtDevRuns = nodeMajor > 22 || nodeMinor >= 21
 
 describe.skipIf(!nuxtDevRuns)('Nuxt module in development', async () => {
+  // Vitest runs this function also when the suite is skipped.
+  if (!nuxtDevRuns) return
+
   // A throwaway app inside the repository, so it resolves `nuxt` and `vue`
   // from the root node_modules. The tests add, edit and remove its files.
   await mkdir('.tmp', { recursive: true })
