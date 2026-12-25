@@ -4,8 +4,8 @@
 import { NuxtPdfError, PDF_ERROR_CODES } from '../../../shared/errors'
 import { glyphWithCodePoints, type FontFeatures } from '../fonts'
 import { DEFAULT_FONT_SIZE, type RunStyle, type StyledRun } from './attributed'
-import { composedClusters } from './compose'
-import { drawsNothing, isBlank } from './itemize'
+import { clusterEnd, composedClusters } from './compose'
+import { drawsNothing, isBlank, isMissingGlyph } from './itemize'
 import type { Font, Glyph, Position } from './types'
 import type { WrappedParagraph } from './words'
 
@@ -28,8 +28,8 @@ type FontShaping = { readonly glyphs: ReadonlyArray<Glyph>, readonly positions: 
 /**
  * The OpenType features a run turns on beyond the font's defaults:
  * `'tabular-nums'` is `tnum`. A font without the feature ignores it, so its
- * digits stay as they are, as in CSS. A new object each time: fontkit adds
- * its default features to the object it gets.
+ * digits stay as they are, as in CSS. A new object each time: fontkit may
+ * add `kern` to the object it gets.
  */
 export const featuresOf = (fontVariantNumeric: RunStyle['fontVariantNumeric'] | undefined): FontFeatures | undefined =>
   fontVariantNumeric === 'tabular-nums' ? { tnum: true } : undefined
@@ -50,6 +50,9 @@ export const shapeText = (font: Font, text: string, features?: FontFeatures): Fo
 export const codeUnitLength = (codePoints: readonly number[] | undefined): number =>
   (codePoints ?? []).reduce((length, codePoint) => length + (codePoint > 0xFFFF ? 2 : 1), 0)
 
+const codeUnits = (glyphs: readonly Glyph[]): number =>
+  glyphs.reduce((length, glyph) => length + codeUnitLength(glyph.codePoints), 0)
+
 const stringIndicesOf = (glyphs: FontShaping['glyphs']): number[] => {
   const indices: number[] = []
   glyphs.forEach((glyph, index) => {
@@ -69,40 +72,79 @@ const glyphIndicesOf = (glyphs: FontShaping['glyphs']): Array<number | undefined
   return indices
 }
 
+const codePointsOf = (text: string): number[] => [...text].map(character => character.codePointAt(0)!)
+
+/** The characters of a glyph, decomposed. */
+const decomposedText = (glyph: Glyph): string => String.fromCodePoint(...glyph.codePoints).normalize('NFD')
+
+/** The code points of glyphs that together draw `text`, `text.length` code units in all (`coverText`). */
+const coverGroup = (text: string, glyphs: readonly Glyph[]): readonly Glyph[] => {
+  if (codeUnits(glyphs) === text.length) return glyphs
+  const decomposed = glyphs.map(glyph => glyphWithCodePoints(glyph, codePointsOf(decomposedText(glyph))))
+  if (codeUnits(decomposed) === text.length) return decomposed
+  return glyphs.map((glyph, index) => glyphWithCodePoints(glyph, index === 0 ? codePointsOf(text) : []))
+}
+
+/** Whether the code points of the glyphs, in order, are those of `text`. */
+const drawsAsWritten = (text: string, glyphs: readonly Glyph[]): boolean => {
+  let at = 0
+  for (const glyph of glyphs) {
+    for (const codePoint of glyph.codePoints) {
+      if (text.codePointAt(at) !== codePoint) return false
+      at += codePoint > 0xFFFF ? 2 : 1
+    }
+  }
+  return at === text.length
+}
+
+/**
+ * The glyphs of a shaped text with code points that cover its code units one
+ * to one, so the offsets of the run, its line breaks and its text layer stay
+ * those of the text. Shaping may draw a canonically equivalent text: fontkit
+ * composes "e" + U+0301 to the glyph of "é", and compose.ts does so for a
+ * font without the mark. Both texts have the same length in NFD, which pairs
+ * each group of glyphs with its clusters. Glyphs that draw another text (a
+ * dotted circle that a shaper adds) keep the code points they have.
+ */
+const coverText = (text: string, glyphs: readonly Glyph[]): readonly Glyph[] => {
+  // Not the total length: "A\u030A" drawn as one "Å" and "ǹ" drawn as two
+  // parts add up to the same, and each cluster still needs its own glyphs.
+  if (drawsAsWritten(text, glyphs)) return glyphs
+  const covered: Glyph[] = []
+  let group: Glyph[] = []
+  let start = 0
+  let end = 0
+  /** NFD code units that the glyphs of the group have and its clusters lack. */
+  let ahead = 0
+  for (const glyph of glyphs) {
+    group.push(glyph)
+    ahead += decomposedText(glyph).length
+    while (ahead > 0 && end < text.length) {
+      const next = clusterEnd(text, end)
+      ahead -= text.slice(end, next).normalize('NFD').length
+      end = next
+    }
+    if (ahead !== 0) continue
+    covered.push(...coverGroup(text.slice(start, end), group))
+    group = []
+    start = end
+  }
+  return group.length === 0 && start === text.length ? covered : glyphs
+}
+
 /**
  * The font's shaping of a text, with each cluster the font draws composed
- * (compose.ts) shaped as its precomposed form. The first glyph of such a
- * form takes the cluster's code points and any other glyph of it none, so
- * the glyphs still cover the text's code units one to one: the offsets of
- * the run, its line breaks and its text layer stay those of the text.
+ * (compose.ts) shaped as its precomposed form.
  */
 const shapeComposed = (font: Font, text: string, features: FontFeatures | undefined): FontShaping => {
-  const clusters = composedClusters(font, text)
-  if (clusters.length === 0) return shapeText(font, text, features)
   let composedText = ''
   let at = 0
-  // For each cluster: where its form starts and ends in the composed text, and its own code points.
-  const forms = clusters.map((cluster) => {
-    composedText += text.slice(at, cluster.start)
-    const start = composedText.length
-    composedText += cluster.composed
-    at = cluster.end
-    return { start, end: composedText.length, codePoints: [...text.slice(cluster.start, cluster.end)].map(character => character.codePointAt(0)!) }
-  })
-  composedText += text.slice(at)
-  const shaped = shapeText(font, composedText, features)
-  let offset = 0
-  const glyphs: Glyph[] = []
-  for (const glyph of shaped.glyphs) {
-    const start = offset
-    offset += codeUnitLength(glyph.codePoints)
-    const form = forms.find(candidate => start < candidate.end && offset > candidate.start)
-    if (form === undefined) glyphs.push(glyph)
-    // A ligature across the edge of a form: the decomposed shaping.
-    else if (start < form.start || offset > form.end) return shapeText(font, text, features)
-    else glyphs.push(glyphWithCodePoints(glyph, start === form.start ? form.codePoints : []))
+  for (const { start, end, composed } of composedClusters(font, text)) {
+    composedText += text.slice(at, start) + composed
+    at = end
   }
-  return { glyphs, positions: shaped.positions }
+  const { glyphs, positions } = shapeText(font, composedText + text.slice(at), features)
+  return { glyphs: coverText(text, glyphs), positions }
 }
 
 /** U+FFFC, the character an inline image or a leader stands for. */
@@ -110,11 +152,35 @@ const ATTACHMENT_CODE = 0xFFFC
 
 /**
  * A glyph for blank characters (a tab, a bidi control, a space) that its font
- * lacks: the font's `.notdef`, or for a standard font a WinAnsi code that
- * would paint another character. It is never painted (`paintedGlyphs`).
+ * lacks: the font's `.notdef`. It is never painted (`paintedGlyphs`).
  */
 const isSilent = (font: Font, glyph: Glyph): boolean =>
   glyph.codePoints.length > 0 && glyph.codePoints.every(codePoint => isBlank(codePoint) && !font.hasGlyphForCodePoint(codePoint))
+
+/**
+ * A glyph id that a standard font lacks. It does not fit the font's one-byte
+ * codes: the low byte alone painted another letter ("Ł", U+0141, as "A"). It
+ * is never painted.
+ */
+const isMissingInStandardFont = (font: Font, glyph: Glyph): boolean =>
+  font.type === 'STANDARD' && !font.hasGlyphForCodePoint(glyph.id)
+
+/**
+ * The glyphs of a run with a "?" for each character that a standard font
+ * lacks: the font has no `.notdef` to show, and a letter that is silently
+ * absent changes a name unseen. A standard font has one glyph per UTF-16 code
+ * unit, so the second half of an astral character stays unpainted.
+ */
+const withQuestionMarks = (font: Font, { glyphs, positions }: FontShaping): FontShaping => {
+  const isShown = (glyph: Glyph): boolean =>
+    isMissingInStandardFont(font, glyph) && isMissingGlyph(font, glyph.id) && !(glyph.id >= 0xDC00 && glyph.id <= 0xDFFF)
+  if (!glyphs.some(isShown)) return { glyphs, positions }
+  const mark = shapeText(font, '?', undefined)
+  return {
+    glyphs: glyphs.map(glyph => isShown(glyph) ? { ...mark.glyphs[0]!, codePoints: glyph.codePoints } : glyph),
+    positions: positions.map((position, index) => isShown(glyphs[index]!) ? mark.positions[0]! : position),
+  }
+}
 
 /**
  * The advance of a space that its font lacks, in em: the standard space
@@ -124,8 +190,8 @@ const isSilent = (font: Font, glyph: Glyph): boolean =>
 const MISSING_SPACE_EM = 0.278
 
 /**
- * The glyphs of a run that paint, with their positions. A silent glyph is
- * left out and its advance goes to the painted glyph before it, or for a
+ * The glyphs of a run that paint, with their positions. A silent glyph, or
+ * one that a standard font lacks, is left out and its advance goes to the painted glyph before it, or for a
  * leading one, to the offset and advance of the first painted glyph.
  */
 export const paintedGlyphs = (font: Font, glyphs: readonly Glyph[], positions: readonly Position[]): { glyphs: Glyph[], positions: Position[] } => {
@@ -133,7 +199,7 @@ export const paintedGlyphs = (font: Font, glyphs: readonly Glyph[], positions: r
   let pending = 0
   glyphs.forEach((glyph, index) => {
     const position = positions[index]!
-    if (isSilent(font, glyph)) {
+    if (isSilent(font, glyph) || isMissingInStandardFont(font, glyph)) {
       const previous = painted.positions.at(-1)
       if (previous === undefined) pending += position.xAdvance
       else previous.xAdvance += position.xAdvance
@@ -163,7 +229,7 @@ export const shapeRun = (string: string, run: StyledRun): ShapedRun => {
   // Itemization gives every run of a non-empty paragraph its font, and the
   // empty run its stack.
   if (font === undefined) throw new NuxtPdfError(PDF_ERROR_CODES.RenderError, 'A text run has no font.')
-  const shaped = shapeComposed(font, string.slice(run.start, run.end), featuresOf(run.attributes.fontVariantNumeric))
+  const shaped = withQuestionMarks(font, shapeComposed(font, string.slice(run.start, run.end), featuresOf(run.attributes.fontVariantNumeric)))
   const scale = run.attributes.scale || (font.unitsPerEm ? (run.attributes.fontSize || DEFAULT_FONT_SIZE) / font.unitsPerEm : 0)
   const spacing = run.attributes.characterSpacing || 0
   // An inline image is as wide as the image, a leader as its margins

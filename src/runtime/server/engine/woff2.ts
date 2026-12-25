@@ -1,7 +1,7 @@
 // WOFF2 to sfnt (TTF or OTF bytes), per the W3C WOFF File Format 2.0
 // recommendation (https://www.w3.org/TR/WOFF2/), so fontkit never reads a
-// WOFF2 file. fontkit 2.0.4 lays out a WOFF2 font correctly but subsets it
-// from the transformed `glyf` stream and a `loca` table it reads from the
+// WOFF2 file. fontkit (3.1.1 too) lays out a WOFF2 font correctly but subsets
+// it from the transformed `glyf` stream and a `loca` table it reads from the
 // wrong bytes: the embedded glyphs had no outline or a wrong one, and a
 // composite glyph failed the render. Decoding to a plain sfnt first gives fontkit the input it subsets
 // correctly.

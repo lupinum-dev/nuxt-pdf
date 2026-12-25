@@ -1,8 +1,8 @@
-// eslint-disable-next-line @typescript-eslint/triple-slash-reference -- ambient declaration must follow source imports into generated Nuxt consumer typechecks
-/// <reference path="./fontkit.d.ts" />
 import { Buffer } from 'node:buffer'
 import * as fontkit from 'fontkit'
+import { DefaultShaper } from 'fontkit/shapers/DefaultShaper'
 import { PDF_FONT_WEIGHTS } from '../../authoring'
+import type { FontSubset } from './pdf/fonts'
 import type {
   BundledPdfFontDescriptor,
   PdfFontDataUrl,
@@ -12,6 +12,14 @@ import { countWork } from './work'
 import { STANDARD_FAMILIES, type StandardFont, standardFont, type StandardFontName, type StandardGlyph } from './standard-fonts'
 import { assertSfnt, decodeWoff2, isWoff2 } from './woff2'
 
+// fontkit's Thai shaper splits SARA AM (U+0E33) into two characters and moves
+// the first before the tone mark. The second is then the glyph of SARA AA
+// (U+0E32), and a PDF gives a glyph one text, so one of the two letters would
+// read wrong. The default shaper keeps the letter, as with fontkit 2. The price
+// is on the page: in Tahoma and Noto Sans Lao the ring of a SARA AM after a
+// tone mark is drawn above that mark, not below it (CONFORMANCE.md).
+fontkit.registerShaper(DefaultShaper, ['thai', 'lao '])
+
 declare const pdfFontStoreBrand: unique symbol
 
 /** Opaque server-only font store accepted by the PDF engine. */
@@ -19,17 +27,14 @@ export type PdfFontStore = {
   readonly [pdfFontStoreBrand]: true
 }
 
-declare const fontkitFontBrand: unique symbol
-
-/** A glyph of a fontkit font: what the text layout, the painter and the writer read of it. */
-export interface FontkitGlyph {
-  readonly id: number
-  /** The characters it draws; none for a part of a letter, such as the dot of an Arabic letter. */
-  readonly codePoints: number[]
-  /** Font units. */
-  readonly advanceWidth: number
-  readonly isLigature: boolean
-  readonly isMark: boolean
+/**
+ * A glyph of a fontkit font: what the text layout, the painter and the writer
+ * read of it. `codePoints` are the characters it draws; none for a part of a
+ * letter, such as the dot of an Arabic letter. `advanceWidth` is in font units.
+ */
+export type FontkitGlyph = Readonly<Pick<fontkit.Glyph, 'id' | 'codePoints' | 'advanceWidth' | 'isLigature' | 'isMark'>> & {
+  /** What its outline shows, when `codePoints` are other characters of the text (`glyphWithCodePoints`). */
+  readonly drawnCodePoints?: readonly number[]
 }
 
 /** Where shaping puts a glyph, in font units. */
@@ -42,19 +47,14 @@ export interface Position {
 }
 
 /**
- * A font parsed by fontkit. fontkit 2.0 ships no types: declared here is what
- * the layout step and the painter read from every font of a render; each
- * other reader names the fields it reads at its own boundary
- * (`FontkitInternals` below, `FontProgram` in form-font.ts, `EmbeddableFont`
- * in pdf/fonts.ts).
+ * A font parsed by fontkit, with fontkit's own types. A reader of a field
+ * that those types leave out (a decoded table, the file bytes) declares it at
+ * its own boundary (`FontkitInternals` below, `FontProgram` in form-font.ts,
+ * `EmbeddableFont` in pdf/fonts.ts).
  */
-export interface FontkitFont {
-  readonly [fontkitFontBrand]: true
+export interface FontkitFont extends Readonly<Omit<fontkit.Font, 'type' | 'layout'>> {
   /** Never `'STANDARD'`: fontkit gets only TTF and OTF bytes here (WOFF2 is decoded first). */
   readonly type: 'TTF'
-  readonly unitsPerEm: number
-  hasGlyphForCodePoint(codePoint: number): boolean
-  glyphForCodePoint(codePoint: number): FontkitGlyph
   /**
    * Shapes a string: one glyph and one position per glyph. The text layout
    * passes `'ltr'`, so fontkit keeps the order of the string. A render's
@@ -64,7 +64,7 @@ export interface FontkitFont {
   layout(text: string, features: FontFeatures | undefined, script: undefined, language: undefined, direction: 'ltr'): ShapedRun
 }
 
-/** OpenType features to turn on (`true`) or off, by tag, as fontkit's `layout` takes them. fontkit writes its defaults into the object. */
+/** OpenType features to turn on (`true`) or off, by tag, as fontkit's `layout` takes them. fontkit may add `kern` to the object. */
 export type FontFeatures = Record<string, boolean>
 
 /** The parts of fontkit's `GlyphRun` that the shaping cache freezes (fontForRender). */
@@ -85,24 +85,19 @@ const isBundledFontSource = (src: string): src is PdfFontDataUrl =>
 
 /**
  * The fontkit internals that a font for one render is built from (fontkit
- * 2.0, `TTFFont`; fontkit only receives TTF and OTF bytes). The published
+ * 3.1, `TTFFont`; fontkit only receives TTF and OTF bytes). The published
  * types do not declare them. CONTRACTS.md, "Font contract", says what each
  * field holds.
  */
 interface FontkitInternals {
   directory: { tables: Record<string, object> }
-  /** The axes of a variable font. */
-  fvar?: { axis: ReadonlyArray<{ axisTag: string, minValue: number, maxValue: number }> }
-  /** A new font at these axis values, sharing the file and the decoded tables. */
-  getVariation: (settings: { wght: number }) => FontkitFont
+  createSubset: () => FontSubset
   /** Shapes a run of text (the layout step calls it with the run's string and options). */
   layout: (...args: unknown[]) => ShapedRun
-  /** The glyph with this id, cached by id; `characters` are the code points it was looked up for. */
-  getGlyph: (id: number, characters?: number[]) => FontkitGlyph | null
   [field: string]: unknown
 }
 
-// The one cast to fontkit's private fields: fontkit 2.0 ships no types.
+// The one cast to fontkit's private fields.
 const internals = (font: FontkitFont): FontkitInternals => font as unknown as FontkitInternals
 
 /**
@@ -147,8 +142,8 @@ const instances = new WeakSet<FontkitFont>()
 
 /** The `wght` axis of a variable font, else none. */
 const weightAxis = (parsed: FontkitFont): FontWeightRange | undefined => {
-  const axis = internals(parsed).fvar?.axis.find(entry => entry.axisTag === 'wght')
-  return axis && { min: axis.minValue, max: axis.maxValue }
+  const axis = parsed.variationAxes.wght
+  return axis && { min: axis.min, max: axis.max }
 }
 
 /**
@@ -163,7 +158,7 @@ const parsedFontAt = (src: string, wght: number, label: string): FontkitFont => 
   const key = `${wght} ${src}`
   let instance = fontInstances.get(key)
   if (!instance) {
-    instance = internals(parsed).getVariation({ wght })
+    instance = parsed.getVariation({ wght }) as FontkitFont
     instances.add(instance)
     fontInstances.set(key, instance)
   }
@@ -173,14 +168,6 @@ const parsedFontAt = (src: string, wght: number, label: string): FontkitFont => 
 /** The one cast to the fields `instance-subset.ts` reads of an instance. */
 const instanceSource = (font: FontkitInternals): InstanceSource => font as unknown as InstanceSource
 
-/**
- * A font object for one render around the shared font data. It has its own
- * glyph cache: fontkit caches a glyph that it first loads as a part of a
- * composite glyph (the O in Ö) without its code point, so a glyph cache shared
- * between renders lost letters in later renders (#83). Its layout engine, cmap
- * processor and variation processor are built again on first use: fontkit's
- * `@cache` stores them as non-enumerable fields, which are not copied.
- */
 const fontPrograms = new WeakMap<object, object>()
 
 /**
@@ -191,28 +178,35 @@ const fontPrograms = new WeakMap<object, object>()
  */
 export const fontProgramOf = (font: object): object => fontPrograms.get(font) ?? font
 
-const sameCodePoints = (left: readonly number[], right: readonly number[]): boolean =>
-  left.length === right.length && left.every((codePoint, index) => codePoint === right[index])
-
-/** The cached glyph with other code points: its outline and metrics stay the cached glyph's. */
-const withCodePoints = (glyph: FontkitGlyph, codePoints: number[]): FontkitGlyph =>
-  Object.create(glyph, { codePoints: { value: codePoints, enumerable: true } })
-
 /**
  * A glyph that stands for other characters: a precomposed glyph drawn for a
  * base character and its marks (compose.ts), or none for the rest of its
- * composed form. The line string and the text layer read these characters.
+ * composed form. The line string reads these characters. The text layer reads
+ * `drawnCodePoints`: a PDF gives a glyph one text, so the "a" of an "ạ" that
+ * the font draws in two parts must stay "a" for the other words.
  */
 export const glyphWithCodePoints = (glyph: Glyph, codePoints: number[]): Glyph =>
-  'isMark' in glyph ? withCodePoints(glyph, codePoints) : { ...glyph, codePoints }
+  'isMark' in glyph
+    // Over the font's cached glyph: the outline and metrics stay that glyph's.
+    ? Object.create(glyph, { codePoints: { value: codePoints, enumerable: true }, drawnCodePoints: { value: glyph.codePoints } })
+    : { ...glyph, codePoints }
 
+/** fontkit's glyph caches: by id, and by id and code points. */
+const GLYPH_CACHES = ['_glyphs', '_glyphsByCharacters']
+
+/**
+ * A font object for one render around the shared font data. It has its own
+ * glyph caches: they hold what a render drew, and a cache shared between
+ * renders once lost letters in later renders (#83). Its layout engine, cmap
+ * processor and variation processor are built again on first use: fontkit's
+ * `cache` stores them as non-enumerable fields, which are not copied.
+ */
 const fontForRender = (parsed: FontkitFont): FontkitFont => {
   const source = internals(parsed)
   const font: FontkitInternals = Object.create(Object.getPrototypeOf(parsed))
   for (const field of Object.keys(source)) {
-    if (field !== '_glyphs') font[field] = source[field]
+    font[field] = GLYPH_CACHES.includes(field) ? {} : source[field]
   }
-  font._glyphs = {}
   // The constructor defines one getter per table on the parsed font. The
   // render's font reads its tables through those getters, so each table is
   // decoded once into the shared `_tables` with the parsed font as its hidden
@@ -224,18 +218,7 @@ const fontForRender = (parsed: FontkitFont): FontkitFont => {
     const table = Object.getOwnPropertyDescriptor(parsed, tag)?.get
     if (table) Object.defineProperty(font, tag, { get: table })
   }
-  // fontkit caches one glyph object per id with the code points of the first
-  // lookup: every character the font lacks is glyph 0, a glyph can serve
-  // several characters, and a part of a composite glyph is cached without
-  // any. A lookup for other characters gets its own glyph with theirs, so the
-  // line string, the space tests and an inline image's width read the
-  // character that was asked for, whatever an earlier text asked first.
-  const getGlyph = font.getGlyph
-  font.getGlyph = (id, characters = []) => {
-    const glyph = getGlyph.call(font, id, characters)
-    return glyph === null || characters.length === 0 || sameCodePoints(glyph.codePoints, characters) ? glyph : withCodePoints(glyph, characters)
-  }
-  // fontkit cannot subset an instance (instance-subset.ts); the writer calls `createSubset`.
+  // fontkit damages some outlines in the subset of an instance (instance-subset.ts); the writer calls `createSubset`.
   if (instances.has(parsed)) font.createSubset = () => createInstanceSubset(instanceSource(font))
   // A render shapes each string once per font: every caller of one string
   // gets the same run. Shaping is the larger part of laying text out, and a

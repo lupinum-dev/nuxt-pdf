@@ -62,9 +62,8 @@ export const renderPlainRequest = async (
   restoreImageBuffers(request.document)
   const result = await renderPlainDocument(request.document, {
     // One store and one font object per font per document. fontkit caches
-    // glyphs per font object, and a glyph first loaded as part of a composite
-    // (the O inside Ö) is cached without its code point. A later document that
-    // shares the object then drops that letter: "Own" printed as "wn". The
+    // the glyphs a document drew in its font object. A shared object once
+    // dropped letters of a later document: "Own" printed as "wn" (#83). The
     // parsed font data is shared (engine/fonts.ts).
     fontStore: createPdfFontStore(request.fonts),
     limits,

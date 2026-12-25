@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { fontProgramOf, type Font } from '../fonts'
+import { fontProgramOf, type Font, type FontkitFont } from '../fonts'
 import type { PdfFile } from './file'
 import { PdfText, type PdfRef } from './objects'
 import { countWork } from '../work'
@@ -10,19 +10,15 @@ import { countWork } from '../work'
 // CMap, as pdfkit's `EmbeddedFont` wrote them, so readers show and extract
 // the same text.
 
+/** The metrics fontkit's types declare of a font to embed. */
+type EmbeddedMetrics = Pick<FontkitFont, 'postscriptName' | 'unitsPerEm' | 'ascent' | 'descent' | 'capHeight' | 'xHeight' | 'italicAngle' | 'bbox'>
+
 /**
- * What the writer reads from a fontkit font to embed it. fontkit 2.0 ships no
- * types; CONTRACTS.md, "Font contract", names these fields.
+ * What the writer reads from a fontkit font to embed it. fontkit's types leave
+ * out the `post` and `head` tables and a subset's `cff`, and say that every
+ * font has `OS/2`.
  */
-export interface EmbeddableFont {
-  readonly 'postscriptName': string
-  readonly 'unitsPerEm': number
-  readonly 'ascent': number
-  readonly 'descent': number
-  readonly 'capHeight': number
-  readonly 'xHeight': number
-  readonly 'italicAngle': number
-  readonly 'bbox': { readonly minX: number, readonly minY: number, readonly maxX: number, readonly maxY: number }
+export interface EmbeddableFont extends EmbeddedMetrics {
   readonly 'OS/2'?: { readonly sFamilyClass?: number }
   readonly 'post': { readonly isFixedPitch: number | boolean }
   readonly 'head': { readonly macStyle: { readonly italic: boolean } }
@@ -30,7 +26,7 @@ export interface EmbeddableFont {
   'createSubset'(): FontSubset
 }
 
-/** The one cast at the untyped fontkit boundary, as `fontProgram` in form-font.ts. */
+/** The one cast to these fields, as `fontProgram` in form-font.ts. */
 export const embeddable = (font: Font): EmbeddableFont => font as unknown as EmbeddableFont
 
 /** fontkit's subset: glyph ids renumbered in the order they are included. */
@@ -46,6 +42,8 @@ export interface EmbeddedGlyph {
   readonly id: number
   readonly advanceWidth: number
   readonly codePoints: readonly number[]
+  /** What its outline shows, when that is not `codePoints`. */
+  readonly drawnCodePoints?: readonly number[]
 }
 
 interface Embedded {
@@ -83,9 +81,8 @@ const subsetTag = (font: EmbeddableFont, index: number, glyphIds: readonly numbe
 const REPLACEMENT_CHARACTER = [0xFFFD]
 
 /**
- * The text of a glyph in NFC. A glyph drawn for a base character and a mark
- * (compose.ts) stands for both; as two characters, pdf.js read a space after
- * it. NFC is canonically the same text, and leaves every other glyph's
+ * The text of a glyph in NFC. A font can draw a base character and a mark as
+ * one glyph; as two characters, pdf.js read a space after it. NFC is canonically the same text, and leaves every other glyph's
  * characters as they are.
  */
 const composedText = (codePoints: readonly number[]): readonly number[] => {
@@ -142,7 +139,7 @@ export const createEmbeddedFonts = (file: PdfFile): EmbeddedFonts => {
     if (familyClass >= 1 && familyClass <= 7) flags |= 1 << 1
     if (familyClass === 10) flags |= 1 << 3
     if (font.head.macStyle.italic) flags |= 1 << 6
-    const name = `${subsetTag(font, index, glyphIds)}+${font.postscriptName}`
+    const name = `${subsetTag(font, index, glyphIds)}+${font.postscriptName ?? 'NuxtPdfFont'}`
     const { bbox } = font
     const descriptor = file.set({
       Type: 'FontDescriptor',
@@ -191,9 +188,13 @@ export const createEmbeddedFonts = (file: PdfFile): EmbeddedFonts => {
           if (id === 0) unicode[0] = REPLACEMENT_CHARACTER
           if (widths[id] === undefined) {
             widths[id] = glyph.advanceWidth * scale
-            unicode[id] = composedText(glyph.codePoints)
+            unicode[id] = []
             glyphIds[id] = glyph.id
           }
+          // A glyph first drawn as a part of a letter, without characters,
+          // takes the text of a later use: a Thai font draws SARA AM with the
+          // glyph of SARA AA, which is a letter of its own in other words.
+          if (unicode[id]!.length === 0) unicode[id] = composedText(glyph.drawnCodePoints ?? glyph.codePoints)
           return hex4(id)
         },
       }

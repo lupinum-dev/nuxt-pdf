@@ -38,9 +38,7 @@ const linkOf = (run: Run): { ordinal: number, mark: boolean } | undefined => {
 const fontName = (run: Run): string => {
   const font = run.attributes.font?.[0]
   if (font?.type === 'STANDARD') return font.fullName
-  // fontkit declares no name field (fonts.ts); every parsed font has one.
-  const name: unknown = font === undefined ? undefined : Reflect.get(font, 'postscriptName')
-  return typeof name === 'string' ? name : 'a registered font'
+  return font?.postscriptName ?? 'a registered font'
 }
 
 /** The lines of a text with each run that `labelOf` names relabelled; undefined when none is. */

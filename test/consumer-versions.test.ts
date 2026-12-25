@@ -35,6 +35,14 @@ describe('packed consumer version profiles', () => {
     expect(consumerVersions(peers, versions)).toEqual([{ name: 'current', versions }, { name: 'without-comark', versions: without }])
   })
 
+  // Catches a declared Nuxt 5 range that no packed app tests, or a preview that becomes the minimum.
+  it('adds one pinned alpha for a declared Nuxt 5 preview', () => {
+    const profiles = consumerVersions({ ...peers, nuxt: '^4.2.0 || ^5.0.0-0' }, current)
+    expect(profiles.map(({ name, versions }) => [name, versions.nuxt])).toEqual([
+      ['minimum', '4.2.0'], ['current', '4.3.0'], ['without-comark', '4.3.0'], ['nuxt-5-preview', '5.0.0-alpha.0'],
+    ])
+  })
+
   it('rejects unsupported ranges and current versions outside the public contract', () => {
     expect(() => consumerVersions({ ...peers, nuxt: '>=4' }, current)).toThrow('unsupported nuxt peer range')
     expect(() => consumerVersions(peers, { ...current, nuxt: '5.0.0' })).toThrow('outside the declared peer range')

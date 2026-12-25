@@ -47,13 +47,14 @@ const detectFontFormat = (bytes: Uint8Array): PdfFontFormat | undefined => {
 interface SfntTable { offset: number, length: number }
 
 /**
- * fontkit's order for the Unicode cmap subtable it reads glyph ids from
- * (`CmapProcessor`): the first pair present wins.
+ * fontkit's order for the cmap subtable it reads glyph ids from
+ * (`CmapProcessor`): the first pair present wins. The first one is the
+ * Windows symbol cmap.
  */
-const UNICODE_CMAP_PAIRS = [[3, 10], [0, 6], [0, 4], [3, 1], [0, 3], [0, 2], [0, 1], [0, 0]] as const
+const CMAP_PAIRS = [[3, 0], [3, 10], [0, 6], [0, 4], [3, 1], [0, 3], [0, 2], [0, 1], [0, 0]] as const
 
 /**
- * Fail when the Unicode cmap that the engine reads names a glyph id the font
+ * Fail when the cmap that the engine reads names a glyph id the font
  * does not have. The render would otherwise fail in the PDF writer with an
  * offset error that does not name the font. Formats 0, 4, 6, 12 and 13 are
  * checked; a font that uses another format (8, 10) is left to the engine.
@@ -81,7 +82,7 @@ const checkCmapGlyphIds = (
     const record = cmap.offset + 4 + index * 8
     return { platform: u16(record), encoding: u16(record + 2), start: cmap.offset + u32(record + 4) }
   })
-  const pair = UNICODE_CMAP_PAIRS.find(([platform, encoding]) =>
+  const pair = CMAP_PAIRS.find(([platform, encoding]) =>
     subtables.some(table => table.platform === platform && table.encoding === encoding))
   if (!pair) return
   const { start } = subtables.find(table => table.platform === pair[0] && table.encoding === pair[1])!

@@ -19,14 +19,7 @@ import { missingCodePoints } from '../src/runtime/server/engine/text/itemize'
 import { relabelRun } from '../src/runtime/server/engine/text/lines'
 import { breakOpportunities, wrapWords } from '../src/runtime/server/engine/text/words'
 import { countedWork } from '../src/runtime/server/engine/work'
-
-// fontkit 2.0 ships no types; its own right-to-left shaping is the reference for right-to-left glyph order.
-const fontkit = createRequire(import.meta.url)('fontkit') as {
-  openSync: (path: string) => {
-    unitsPerEm: number
-    layout: (text: string, features: undefined, script: undefined, language: undefined, direction: 'rtl') => { glyphs: Array<{ id: number }>, positions: Array<{ xOffset: number }> }
-  }
-}
+import { openFontFile } from './font-programs'
 
 const RUNS = Number(process.env.NUXT_PDF_TEXT_RUNS) || 200
 const SEED = Number(process.env.NUXT_PDF_TEXT_SEED) || 20_261_122
@@ -483,7 +476,7 @@ describe('text layout rules T1 to T4', () => {
 
   it('draws the parts of a letter in a right-to-left line in the order and at the offsets of fontkit\'s right-to-left shaping', () => {
     // The Arabic subset draws ب as a letter and a dot glyph without code points: ب last, first, twice, in two words.
-    const font = fontkit.openSync(FONT_FILES.arabic)
+    const font = openFontFile(FONT_FILES.arabic)
     const scale = 12 / font.unitsPerEm
     for (const string of ['حب', 'بح', 'بب', 'مرحبا بالعالم']) {
       const lines = layoutParagraphs([{ string, style: style(['arabic', 'helvetica'], 12) }], { x: 0, y: 0, width: 500, height: Infinity }, { hyphenate: false })
@@ -515,7 +508,7 @@ describe('text layout rules T1 to T4', () => {
   })
 
   // Catches a glyph that carries the characters of an earlier lookup:
-  // fontkit caches a glyph by id with the code points it was first asked
+  // fontkit 2 cached a glyph by id with the code points it was first asked
   // for, and every character a font lacks is glyph 0. Hyphenation asks the
   // Arabic subset (no `-`, no `…`) for a hyphen after `مرحبا` before `fig`,
   // so a later ellipsis in that font was a hyphen in the line string. A
@@ -561,6 +554,27 @@ describe('combining marks the font lacks (D40)', () => {
     expect(missingCodePoints(line)).toEqual([0x308])
   })
 
+  // Catches a letter reported missing because another character of its run
+  // is the .notdef: Roboto has no ǹ, fontkit draws it as "n" and a grave
+  // accent. U+FFFE is blank, U+0308 after "q" is missing.
+  it.each([
+    ['\u01F9 q\u0308', [0x308]],
+    ['\u01F9\uFFFE nun', []],
+    ['\u01F9\u0308', [0x308]],
+  ])('reports only the characters that show the .notdef in %j', (string, missing) => {
+    expect(missingCodePoints(lineOf(string, 'roboto'))).toEqual(missing)
+  })
+
+  // Catches clusters shifted against the text when the lengths cancel: "Å" is
+  // one glyph for two code units, and "ǹ" drawn in parts had two code points
+  // for one, so the space after "Å" took the glyph of "ǹ".
+  it('keeps each cluster on its own glyph when a composed and a decomposed letter cancel', () => {
+    const line = lineOf('A\u030A \u01F9 nun', 'roboto')
+
+    expect(line.runs.flatMap(run => run.stringIndices)).toEqual([0, 0, 1, 2, 3, 4, 5, 6])
+    expect(glyphsOf(line).slice(0, 3).map(glyph => glyph.codePoints)).toEqual([[0x41, 0x30A], [0x20], [0x1F9]])
+  })
+
   // Catches a mark that leaves its base for the first font of the stack:
   // the base comes from the fallback font, which draws them composed.
   it('keeps a mark with its base from a fallback font that draws them composed', () => {
@@ -571,11 +585,23 @@ describe('combining marks the font lacks (D40)', () => {
     expect(missingCodePoints(line)).toEqual([])
   })
 
-  // Catches a composition in a font that has the marks: Lora shapes the base
-  // and its mark itself, as fontkit does, so its text keeps its glyphs.
-  it('keeps the decomposed shaping of a font that has the marks', () => {
-    const string = 'A\u030Angstro\u0308m'
-    expect(glyphsOf(lineOf(string, 'lora')).map(glyph => glyph.id)).toEqual(fonts.lora.layout(string, undefined, undefined, undefined, 'ltr').glyphs.map(glyph => glyph.id))
+  // Catches an unassigned character read as a control character: the text
+  // lost it without a warning.
+  it('reports a character that Unicode has not assigned as missing', () => {
+    expect(missingCodePoints(lineOf('a\u0378b', 'lora'))).toEqual([0x378])
+  })
+
+  // Catches glyphs that no longer cover the text: fontkit composes and
+  // reorders the characters of a font that has the marks itself, so "é" as two
+  // characters became one, and the line lost a character or failed. Each glyph
+  // keeps its own characters, so a letter reads the same elsewhere.
+  it('gives the glyphs that the font composed the characters of the text', () => {
+    const line = lineOf('Cafe\u0301 e\u0301\u0323 wax', 'lora')
+    const glyphs = glyphsOf(line)
+
+    expect(line.string).toBe('Cafe\u0301 e\u0301\u0323 wax')
+    expect(glyphs.map(glyph => glyph.id)).toEqual([...'Caf\u00E9 \u1EB9\u0301 wax'].map(char => fonts.lora.glyphForCodePoint(char.codePointAt(0)!).id))
+    expect(glyphs.slice(3, 7).map(glyph => glyph.codePoints)).toEqual([[0x65, 0x301], [0x20], [0x65, 0x323], [0x301]])
   })
 })
 
@@ -606,6 +632,13 @@ describe('hyphenation patterns by language (D41)', () => {
       expect(wrapWords({ string: 'internationalization', runs: [{ start: 0, end: 20, attributes: {} }] }, wordPartsOf(true, key)).syllables.join(''), file).toBe('internationalization')
     }
   }, 60_000)
+
+  // Catches a new version of hyphen that gives `nn` or `no` its own patterns: both load the file of `nb`.
+  it('finds the same patterns in the files of nb, nn and no', () => {
+    const patterns = (file: string): unknown => createRequire(import.meta.url)(`hyphen/patterns/${file}.js`)
+    expect(patterns('nn')).toEqual(patterns('nb'))
+    expect(patterns('no')).toEqual(patterns('nb'))
+  })
 })
 
 describe('ragged text (D42)', () => {

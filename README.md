@@ -64,7 +64,7 @@ edit and sign an existing PDF.
 ## Requirements
 
 - Node.js `^22.14.0`, `^24.0.0`, or `^26.0.0`
-- Nuxt `^4.4.8`
+- Nuxt `^4.4.8` (Nuxt 5 is a preview)
 - Vue `^3.5.0`
 
 Nuxt 3, Node 20, browser rendering, and edge rendering are outside the current
@@ -293,7 +293,7 @@ baselines.
 Read the [Nuxt PDF documentation](https://nuxt-pdf.lupinum.com) for authoring,
 assets, links, bookmarks, tables of contents, PDF/A and Factur-X, accessible
 PDF, testing, and
-the complete API reference. Read [CONFORMANCE.md](./CONFORMANCE.md) for the exact tested behavior
+the complete API reference. Read [CONFORMANCE.md](https://github.com/lupinum-dev/nuxt-pdf/blob/main/CONFORMANCE.md) for the exact tested behavior
 and known limitations.
 
 Coding agents should start with

@@ -4,11 +4,11 @@
 // with U+00C5 draws "Å" instead of "A" and the `.notdef` glyph.
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference -- ambient declaration must follow source imports into generated Nuxt consumer typechecks
 /// <reference path="./unicode.d.ts" />
-import unicode from 'unicode-properties'
+import { getCategory } from 'unicode-properties'
 import type { Font } from './types'
 
 /** Whether a character is a combining mark (general category M): it belongs to the character before it. */
-export const isCombiningMark = (codePoint: number): boolean => unicode.getCategory(codePoint).startsWith('M')
+export const isCombiningMark = (codePoint: number): boolean => getCategory(codePoint).startsWith('M')
 
 const codePointsOf = (text: string): number[] => [...text].map(character => character.codePointAt(0)!)
 

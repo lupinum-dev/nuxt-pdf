@@ -37,9 +37,9 @@ SOFTWARE.
 ```
 
 The exact engine packages and versions are recorded in
-`src/runtime/server/engine/CONTRACTS.md`; the package build carries that record
-at `dist/runtime/server/engine/CONTRACTS.md`. Their own package distributions
-remain subject to their included licenses.
+[CONTRACTS.md](https://github.com/lupinum-dev/nuxt-pdf/blob/main/src/runtime/server/engine/CONTRACTS.md)
+in the repository. Their own package distributions remain subject to their
+included licenses.
 
 ## PDFKit
 

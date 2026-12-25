@@ -7,6 +7,9 @@ packages:
 minimumReleaseAge: 1440
 minimumReleaseAgeStrict: true
 minimumReleaseAgeIgnoreMissingTime: false
+# Our own scope skips it: only our protected release workflows publish it.
+minimumReleaseAgeExclude:
+  - '@lupinum/*'
 trustLockfile: false
 blockExoticSubdeps: true
 

@@ -4,6 +4,16 @@ All notable changes to `@lupinum/nuxt-pdf` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.0.2
+
+### Patch Changes
+
+- [#115](https://github.com/lupinum-dev/nuxt-pdf/pull/115) [`2c0aaa9`](https://github.com/lupinum-dev/nuxt-pdf/commit/2c0aaa9992655e42ef4622bbe5f1ae556fbfe193) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Change the error for an HTML element in a template, such as `<div>`: it now names the PDF components to use instead.
+
+- [#115](https://github.com/lupinum-dev/nuxt-pdf/pull/115) [`2c0aaa9`](https://github.com/lupinum-dev/nuxt-pdf/commit/2c0aaa9992655e42ef4622bbe5f1ae556fbfe193) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Fix the allowlist of remote images: an encoded `..` path segment is now read as one, so the address fails with `PDF_ASSET_BLOCKED`. Other encoded slashes still work.
+
+- [#115](https://github.com/lupinum-dev/nuxt-pdf/pull/115) [`2c0aaa9`](https://github.com/lupinum-dev/nuxt-pdf/commit/2c0aaa9992655e42ef4622bbe5f1ae556fbfe193) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Fix wrong letters in the built-in fonts. A character that Helvetica, Times or Courier lacks printed another letter: "Łódź" printed as "Aódz". It is now left out, with the warning `PDF_GLYPH_MISSING` as before. Register a font for such names.
+
 ## 1.0.1
 
 ### Patch Changes

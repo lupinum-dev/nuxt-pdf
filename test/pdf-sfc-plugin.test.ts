@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   compilePdfSfc,
   createPdfSfcPlugin,
+  createPdfSfcVitePlugin,
   PdfSfcCompileError,
 } from '../src/build/pdf-sfc-plugin'
 import { mountPdfComponent } from '../src/runtime/renderer/render-component'
@@ -329,6 +330,22 @@ const problems = validateRichText(blocks)
     expect(plugin.resolveId('./Unknown.vue', invoiceId!)).toBeNull()
 
     const basicInvoiceFile = resolve('test/fixtures/basic/pdfs/invoice.vue')
+    // Vite looks up a changed file by name and does not know the virtual id (Nuxt 5): without the
+    // hook an edited template keeps its old output until a restart.
+    const module = { id: invoiceId }
+    const environment = { moduleGraph: { getModuleById: (id: string) => id === invoiceId ? module : undefined } }
+    // Vite names files with forward slashes, also on Windows.
+    const viteFile = invoiceFile.replaceAll('\\', '/')
+    expect(plugin.hotUpdate.call({ environment }, { file: viteFile, modules: [] })).toEqual([module])
+    expect(plugin.hotUpdate.call({ environment }, { file: resolve('other.vue'), modules: [] })).toBeUndefined()
+
+    // A component of an installed layer, imported by package path: with its real `.vue` id the Vue plugin of
+    // Nuxt 5 compiles our output again and fails the build. Other `.vue` files of the app stay with that plugin.
+    const vitePlugin = createPdfSfcVitePlugin(plugin)
+    const context = { resolve: async (source: string) => ({ id: source === 'layer/pdfs/invoice.vue' ? viteFile : resolve('app/Mail.vue') }) }
+    expect(await vitePlugin.resolveId.call(context, 'layer/pdfs/invoice.vue', invoiceId!)).toBe(invoiceId)
+    expect(await vitePlugin.resolveId.call(context, 'emails/Mail.vue', resolve('server/api/mail.ts'))).toBeNull()
+
     const basicPlugin = createPdfSfcPlugin({
       files: new Map([[basicInvoiceFile, 'template' as const]]),
     })

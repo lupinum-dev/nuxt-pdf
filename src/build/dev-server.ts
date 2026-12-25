@@ -34,6 +34,7 @@ export interface PdfDevServerOptions {
 export function installPdfDevServer(nuxt: Nuxt, options: PdfDevServerOptions): void {
   const { layers, isIgnored, templates, componentFiles, runtimeImport } = options
   let clientViteServer: {
+    environments?: Record<string, { hot: { send(payload: { type: 'full-reload' }): void }, moduleGraph: { invalidateAll(): void } }>
     ws: { send(payload: { data: object, event: string, type: 'custom' }): void }
   } | undefined
 
@@ -49,7 +50,14 @@ export function installPdfDevServer(nuxt: Nuxt, options: PdfDevServerOptions): v
   nuxt.hook('nitro:init', (nitro) => {
     // Refresh after the compiled registry is replaced, not at file-change time.
     nitro.hooks.hook('dev:reload', refreshPreview)
-    reloadNitro = () => nitro.hooks.callHook('rollup:reload')
+    reloadNitro = async () => {
+      // Nuxt 5 has no Rollup rebuild in development: Vite runs the server in its environment `nitro`.
+      const environment = clientViteServer?.environments?.nitro
+      if (!environment) return nitro.hooks.callHook('rollup:reload')
+      environment.moduleGraph.invalidateAll()
+      environment.hot.send({ type: 'full-reload' })
+      refreshPreview()
+    }
   })
 
   // A template or component file was added or removed. `#pdf` is a Nitro
@@ -113,8 +121,9 @@ export function installPdfDevServer(nuxt: Nuxt, options: PdfDevServerOptions): v
       runtimeImport,
     }),
   })
-  addServerHandler({ route: '/_pdf', handler: options.previewHandler })
-  addServerHandler({ route: '/_pdf/**', handler: options.previewHandler })
+  // Lazy, or Nuxt 5 loads every template with the server entry, and one that fails to load breaks every route.
+  addServerHandler({ route: '/_pdf', handler: options.previewHandler, lazy: true })
+  addServerHandler({ route: '/_pdf/**', handler: options.previewHandler, lazy: true })
 
   // Surface the existing /_pdf preview in Nuxt DevTools, mirroring the
   // iframe-tab pattern used by @nuxthub/core and vueuse.

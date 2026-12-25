@@ -1,6 +1,6 @@
 {
   "name": "@lupinum/nuxt-pdf",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Generate PDFs from typed Vue templates in Nuxt: invoices, reports and more, rendered on the server without a headless browser",
   "keywords": [
     "nuxt",
@@ -53,9 +53,8 @@
   "types": "./dist/types.d.mts",
   "files": [
     "dist",
-    "API_REPORT.md",
+    "!dist/**/CONTRACTS.md",
     "CHANGELOG.md",
-    "CONFORMANCE.md",
     "THIRD_PARTY_NOTICES.md"
   ],
   "publishConfig": {
@@ -95,20 +94,20 @@
     "@vue/compiler-sfc": "3.5.48",
     "bidi-js": "1.0.3",
     "esbuild": "0.28.1",
-    "fontkit": "2.0.4",
+    "fontkit": "3.1.1",
     "h3": "^1.15.0",
     "hyphen": "1.14.1",
     "linebreak": "1.1.0",
     "postcss": "8.5.35",
     "ufo": "1.6.4",
-    "unicode-properties": "1.4.1",
+    "unicode-properties": "2.0.2",
     "unimport": "6.3.0",
     "yoga-layout": "3.2.1"
   },
   "peerDependencies": {
     "@napi-rs/canvas": "^0.1.97",
     "comark": "^0.8.1 || ^0.9.2 || ^0.11.0",
-    "nuxt": "^4.4.8",
+    "nuxt": "^4.4.8 || ^5.0.0-0",
     "pdfjs-dist": "^5.6.205 || ^6.2.108",
     "typescript": "~5.9.3",
     "vue": "^3.5.0",
