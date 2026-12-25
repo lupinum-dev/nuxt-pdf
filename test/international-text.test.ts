@@ -198,6 +198,16 @@ describe('characters that no font of the text has', () => {
     expect(rendered.result.diagnostics.layoutWarnings).toEqual([{ code: 'PDF_GLYPH_MISSING', pageNumber: 1, codePoint: 0x51, fontFamily: 'Noto Arabic' }])
     expect(Buffer.from(rendered.bytes).toString('latin1')).not.toContain('/BaseFont /Helvetica')
   })
+
+  // Catches a wrong letter in a standard font: "Ł" is U+0141, and its low byte
+  // 0x41 painted "A", so the name Łódź printed as "Aódz".
+  it('paints no other letter for one that a standard font lacks', async () => {
+    const document = defineComponent(() => () => h(PdfDocument, null, () => h(PdfPage, { size: 'A6' }, () => h(PdfText, null, () => 'Łódź Cafe\u0301 5 €'))))
+    const rendered = await renderPreparedPdfTemplate(document, {}, {})
+
+    expect(rendered.result.diagnostics.layoutWarnings).toEqual([0x141, 0x17A].map(codePoint => ({ code: 'PDF_GLYPH_MISSING', pageNumber: 1, codePoint, fontFamily: 'Helvetica' })))
+    expect(rendered.parsed.pages[0]!.text).toBe('ód Café 5 €')
+  })
 })
 
 describe('blank characters', () => {

@@ -643,7 +643,7 @@ describe('tree validation messages', () => {
     // the first defect in mount order must stay the reported one.
     ['a page in a view, before a later defect', () => [h(PdfView, null, () => [h(PdfPage, { key: 'invalid-page' }), h(PdfText, { key: 'valid-text' }, () => 'Still valid')]), h(PdfImage, { src: 'logo.png', title: 'later defect' })], {}, 'Invalid PDF nesting: <PdfView> cannot contain <PdfPage>.'],
     // A plain TypeError would reach the user as an uncategorized PDF_RENDER_ERROR.
-    ['an unknown primitive from a render function', () => h('FOO'), {}, 'Unknown PDF primitive "FOO".'],
+    ['an HTML element', () => h('div'), {}, 'Unknown PDF primitive "div". A PDF has no HTML elements: use <PdfView> for a box, <PdfText> for text and <PdfImage> for an image.'],
     ['an Svg inside a PdfText', () => h(PdfText, null, () => h(PdfSvg, { viewBox: '0 0 1 1' })), {}, 'Invalid PDF nesting: <PdfText> cannot contain <PdfSvg>.'],
     ['a Tspan in page-flow text', () => h(PdfText, null, () => h(PdfTspan, null, () => 'not SVG text')), {}, '<PdfTspan> is only supported inside SVG text.'],
     ['SVG text paint on page-flow text', () => h(PdfText, { fill: '#f00' }, () => 'text'), {}, '<PdfText> takes "fill", "x" and "y" only inside <PdfSvg>.'],
