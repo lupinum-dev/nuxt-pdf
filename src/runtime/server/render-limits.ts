@@ -184,7 +184,7 @@ const LIMIT_MAXIMUMS: Readonly<Record<keyof PdfRenderLimits, readonly [max: numb
 
 /**
  * Former `pdf.limits` keys and what to do instead. Temporary migration text,
- * listed in `internals/migrations.md`; remove it with the 1.0 release.
+ * listed in `internals/migrations.md`; remove it with the 2.0 release.
  */
 const REMOVED_LIMITS: Readonly<Record<string, string>> = {
   maxImageBytes: 'there is no per-image cap any more. Set pdf.limits.maxTotalImageBytes, the budget for all images of one render (default 32 MiB).',

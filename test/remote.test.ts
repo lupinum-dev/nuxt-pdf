@@ -273,6 +273,17 @@ describe('remote allowlist matching', () => {
     expect(matchesAllowlist('https://cdn.example.com/avatarsx', policy)).toBe(false)
   })
 
+  // Catches a way out of the prefix: `URL` keeps an encoded slash, and a server
+  // such as nginx decodes it and then resolves the `..`.
+  it('refuses a parent segment behind an encoded slash, and keeps other encoded slashes', () => {
+    const policy = normalizeRemoteAssetPolicy({ allow: ['https://cdn.example.com/avatars/'] })!
+
+    for (const path of ['..%2Fprivate/a.png', 'x%2f..%2F..%2Fprivate/a.png', '%2e%2E%5Cprivate/a.png']) {
+      expect(matchesAllowlist(`https://cdn.example.com/avatars/${path}`, policy), path).toBe(false)
+    }
+    expect(matchesAllowlist('https://cdn.example.com/avatars/users%2F7%2Fa..b.png', policy)).toBe(true)
+  })
+
   it('rejects unsafe allowlist entries at setup', () => {
     expect(normalizeRemoteAssetPolicy(undefined)).toBeUndefined()
     expect(() => normalizeRemoteAssetPolicy({ allow: [] }))
