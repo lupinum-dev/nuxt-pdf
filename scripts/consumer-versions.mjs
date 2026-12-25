@@ -5,6 +5,8 @@ const optionalFeaturePackages = ['comark']
 // Nuxt 5 is a preview: one pinned alpha, moved by hand. It leaves the server engine to the app.
 const previewRange = '^5.0.0-0'
 const previewVersions = { nuxt: '5.0.0-alpha.0', nitro: '3.0.261221-rc' }
+// The repository's own build tools need TypeScript 5.9, the oldest supported version. New apps have 6.
+const newestTypescript = '6.0.3'
 const compare = (left, right) => left[0] - right[0] || left[1] - right[1] || left[2] - right[2]
 
 export function consumerVersions(peers, current) {
@@ -22,13 +24,14 @@ export function consumerVersions(peers, current) {
     })) throw new Error(`Installed ${name}@${current[name]} is outside the declared peer range.`)
     minimum[name] = floors.sort(compare)[0].join('.')
   }
-  const withoutOptional = Object.fromEntries(Object.entries(current).filter(([name]) => !optionalFeaturePackages.includes(name)))
+  const newest = { ...current, typescript: newestTypescript }
+  const withoutOptional = Object.fromEntries(Object.entries(newest).filter(([name]) => !optionalFeaturePackages.includes(name)))
   const optional = { name: `without-${optionalFeaturePackages.join('-')}`, versions: withoutOptional }
   const profiles = frameworkPackages.every(name => minimum[name] === current[name])
-    ? [{ name: 'current', versions: current }, optional]
-    : [{ name: 'minimum', versions: minimum }, { name: 'current', versions: current }, optional]
+    ? [{ name: 'current', versions: newest }, optional]
+    : [{ name: 'minimum', versions: minimum }, { name: 'current', versions: newest }, optional]
   if (peers.nuxt.split(' || ').includes(previewRange)) {
-    profiles.push({ name: 'nuxt-5-preview', versions: { ...current, ...previewVersions } })
+    profiles.push({ name: 'nuxt-5-preview', versions: { ...newest, ...previewVersions } })
   }
   return profiles
 }

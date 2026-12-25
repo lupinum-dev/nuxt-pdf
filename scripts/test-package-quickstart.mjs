@@ -369,8 +369,10 @@ export default defineEventHandler(async () => {
 `)
 
   await writeFile(join(appDir, 'test-pdf-sfc.mjs'), `import { fileURLToPath } from 'node:url'
+import { buildPdfRegistry } from '${packageJson.name}/build'
 import {
   expectPdf,
+  parsePdf,
   rasterizePdf,
   renderPdfSfc,
 } from '${packageJson.name}/test'
@@ -382,15 +384,14 @@ const props = {
     total: 'USD 1,250.00',
   },
 }
+const fonts = [
+  { family: 'Source Code Pro', src: 'SourceCodePro-Regular.ttf', fontWeight: 400 },
+  { family: 'Source Code Pro', src: 'SourceCodePro-Bold.ttf', fontWeight: 700 },
+]
 const rendered = await renderPdfSfc(
   fileURLToPath(new URL('./pdfs/invoice.vue', import.meta.url)),
   props,
-  {
-    fonts: [
-      { family: 'Source Code Pro', src: 'SourceCodePro-Regular.ttf', fontWeight: 400 },
-      { family: 'Source Code Pro', src: 'SourceCodePro-Bold.ttf', fontWeight: 700 },
-    ],
-  },
+  { fonts },
 )
 
 expectPdf(rendered.parsed)
@@ -411,6 +412,12 @@ const [page] = await rasterizePdf(rendered.bytes)
 if (!page || page.width < 590 || page.height < 840 || page.png.byteLength === 0) {
   throw new Error('Packed-SFC raster evidence is missing or malformed.')
 }
+
+// The build for plain Node: vue-tsc and the TypeScript of this app emit the prop types.
+const rootDir = fileURLToPath(new URL('.', import.meta.url))
+await buildPdfRegistry({ rootDir, outDir: 'generated-pdf', fonts })
+const { pdf } = await import('./generated-pdf/index.mjs')
+expectPdf(await parsePdf(await (await pdf.invoice.render(props)).toUint8Array())).toContainText('Invoice QS-001')
 
 // Markdown outside Nitro: plain Node with the packed server entry starts the
 // same worker pool from dist/runtime.
