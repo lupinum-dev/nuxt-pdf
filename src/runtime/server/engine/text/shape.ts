@@ -110,11 +110,18 @@ const ATTACHMENT_CODE = 0xFFFC
 
 /**
  * A glyph for blank characters (a tab, a bidi control, a space) that its font
- * lacks: the font's `.notdef`, or for a standard font a WinAnsi code that
- * would paint another character. It is never painted (`paintedGlyphs`).
+ * lacks: the font's `.notdef`. It is never painted (`paintedGlyphs`).
  */
 const isSilent = (font: Font, glyph: Glyph): boolean =>
   glyph.codePoints.length > 0 && glyph.codePoints.every(codePoint => isBlank(codePoint) && !font.hasGlyphForCodePoint(codePoint))
+
+/**
+ * A character that a standard font lacks. The font has no `.notdef` to show,
+ * and its glyph id does not fit the font's one-byte codes: the low byte alone
+ * painted another letter ("Ł", U+0141, as "A"). It is never painted.
+ */
+const isMissingInStandardFont = (font: Font, glyph: Glyph): boolean =>
+  font.type === 'STANDARD' && !font.hasGlyphForCodePoint(glyph.id)
 
 /**
  * The advance of a space that its font lacks, in em: the standard space
@@ -124,8 +131,8 @@ const isSilent = (font: Font, glyph: Glyph): boolean =>
 const MISSING_SPACE_EM = 0.278
 
 /**
- * The glyphs of a run that paint, with their positions. A silent glyph is
- * left out and its advance goes to the painted glyph before it, or for a
+ * The glyphs of a run that paint, with their positions. A silent glyph, or
+ * one that a standard font lacks, is left out and its advance goes to the painted glyph before it, or for a
  * leading one, to the offset and advance of the first painted glyph.
  */
 export const paintedGlyphs = (font: Font, glyphs: readonly Glyph[], positions: readonly Position[]): { glyphs: Glyph[], positions: Position[] } => {
@@ -133,7 +140,7 @@ export const paintedGlyphs = (font: Font, glyphs: readonly Glyph[], positions: r
   let pending = 0
   glyphs.forEach((glyph, index) => {
     const position = positions[index]!
-    if (isSilent(font, glyph)) {
+    if (isSilent(font, glyph) || isMissingInStandardFont(font, glyph)) {
       const previous = painted.positions.at(-1)
       if (previous === undefined) pending += position.xAdvance
       else previous.xAdvance += position.xAdvance

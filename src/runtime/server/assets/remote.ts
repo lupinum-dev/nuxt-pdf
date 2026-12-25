@@ -112,6 +112,13 @@ export const normalizeRemoteAssetPolicy = (
   })
 }
 
+/**
+ * A `..` path segment behind an encoded slash or backslash. `URL` resolves
+ * `..` between plain slashes, but keeps `/public/..%2Fprivate/`, and a server
+ * that decodes the path before it looks up the file leaves the allowed prefix.
+ */
+const ENCODED_PARENT = /(?:\/|%2f|%5c)(?:\.|%2e){2}(?:$|\/|%2f|%5c)/i
+
 /** Revalidate scheme, credentials, fragment, host, port, and path on every hop. */
 export const matchesAllowlist = (
   url: string,
@@ -128,6 +135,7 @@ export const matchesAllowlist = (
   if (parsed.protocol !== 'https:') return false
   if (parsed.username !== '' || parsed.password !== '') return false
   if (parsed.hash !== '') return false
+  if (ENCODED_PARENT.test(parsed.pathname)) return false
 
   const hostname = parsed.hostname.toLowerCase()
   return policy.allow.some(rule =>
