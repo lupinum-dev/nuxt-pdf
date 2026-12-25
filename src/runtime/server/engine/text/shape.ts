@@ -172,13 +172,18 @@ const isMissingInStandardFont = (font: Font, glyph: Glyph): boolean =>
  * unit, so the second half of an astral character stays unpainted.
  */
 const withQuestionMarks = (font: Font, { glyphs, positions }: FontShaping): FontShaping => {
-  const isShown = (glyph: Glyph): boolean =>
-    isMissingInStandardFont(font, glyph) && isMissingGlyph(font, glyph.id) && !(glyph.id >= 0xDC00 && glyph.id <= 0xDFFF)
-  if (!glyphs.some(isShown)) return { glyphs, positions }
-  const mark = shapeText(font, '?', undefined)
+  const isLowSurrogate = (id: number | undefined): boolean => id !== undefined && id >= 0xDC00 && id <= 0xDFFF
+  const shown = glyphs.map((glyph, index) => {
+    if (!isMissingInStandardFont(font, glyph) || isLowSurrogate(glyph.id)) return false
+    const next = glyphs[index + 1]?.id
+    // The whole character decides: an astral variation selector draws nothing.
+    return isMissingGlyph(font, isLowSurrogate(next) ? String.fromCharCode(glyph.id, next!).codePointAt(0)! : glyph.id)
+  })
+  if (!shown.includes(true)) return { glyphs, positions }
+  const mark = shapeText(font, '?')
   return {
-    glyphs: glyphs.map(glyph => isShown(glyph) ? { ...mark.glyphs[0]!, codePoints: glyph.codePoints } : glyph),
-    positions: positions.map((position, index) => isShown(glyphs[index]!) ? mark.positions[0]! : position),
+    glyphs: glyphs.map((glyph, index) => shown[index] ? { ...mark.glyphs[0]!, codePoints: glyph.codePoints } : glyph),
+    positions: positions.map((position, index) => shown[index] ? mark.positions[0]! : position),
   }
 }
 

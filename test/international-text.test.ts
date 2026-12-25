@@ -241,6 +241,8 @@ describe('blank characters', () => {
     const runsOf = async (text: string) => (await renderPreparedPdfTemplate(page(text), {}, {})).parsed.pages[0]!.textRuns.map(run => [run.text, run.width])
 
     expect(await runsOf('A\u202EB\u202C C')).toEqual(await runsOf('AB C'))
+    // A variation selector outside the BMP, two UTF-16 units.
+    expect(await runsOf('A\u{E0100}B C')).toEqual(await runsOf('AB C'))
   })
 
   // Catches a space that the font lacks shown as its .notdef box (or failing
