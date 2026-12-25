@@ -42,7 +42,7 @@ the code and its entry together when the removal condition is met.
     build time in one error"): delete with `assertNoRemovedProps`.
 - **Dependents:** authors upgrading from the beta releases before the
   plain-data tree.
-- **Remove when:** the 1.0 release.
+- **Remove when:** the 2.0 release. Applications still upgrade from the betas to 1.x.
 
 ## Hints for removed `pdf.limits` keys
 
@@ -60,5 +60,5 @@ the code and its entry together when the removal condition is met.
   - Its cases in `test/limits.test.ts` ("rejects the removed option"): keep
     the rejection, expect the plain "is not supported" message.
 - **Dependents:** operators upgrading from releases with the old option names.
-- **Remove when:** the 1.0 release.
+- **Remove when:** the 2.0 release. Applications still upgrade from the betas to 1.x.
 
