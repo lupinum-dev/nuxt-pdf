@@ -5,7 +5,7 @@ import { NuxtPdfError, PDF_ERROR_CODES } from '../../../shared/errors'
 import { glyphWithCodePoints, type FontFeatures } from '../fonts'
 import { DEFAULT_FONT_SIZE, type RunStyle, type StyledRun } from './attributed'
 import { clusterEnd, composedClusters } from './compose'
-import { drawsNothing, isBlank } from './itemize'
+import { drawsNothing, isBlank, isMissingGlyph } from './itemize'
 import type { Font, Glyph, Position } from './types'
 import type { WrappedParagraph } from './words'
 
@@ -158,12 +158,29 @@ const isSilent = (font: Font, glyph: Glyph): boolean =>
   glyph.codePoints.length > 0 && glyph.codePoints.every(codePoint => isBlank(codePoint) && !font.hasGlyphForCodePoint(codePoint))
 
 /**
- * A character that a standard font lacks. The font has no `.notdef` to show,
- * and its glyph id does not fit the font's one-byte codes: the low byte alone
- * painted another letter ("Ł", U+0141, as "A"). It is never painted.
+ * A glyph id that a standard font lacks. It does not fit the font's one-byte
+ * codes: the low byte alone painted another letter ("Ł", U+0141, as "A"). It
+ * is never painted.
  */
 const isMissingInStandardFont = (font: Font, glyph: Glyph): boolean =>
   font.type === 'STANDARD' && !font.hasGlyphForCodePoint(glyph.id)
+
+/**
+ * The glyphs of a run with a "?" for each character that a standard font
+ * lacks: the font has no `.notdef` to show, and a letter that is silently
+ * absent changes a name unseen. A standard font has one glyph per UTF-16 code
+ * unit, so the second half of an astral character stays unpainted.
+ */
+const withQuestionMarks = (font: Font, { glyphs, positions }: FontShaping): FontShaping => {
+  const isShown = (glyph: Glyph): boolean =>
+    isMissingInStandardFont(font, glyph) && isMissingGlyph(font, glyph.id) && !(glyph.id >= 0xDC00 && glyph.id <= 0xDFFF)
+  if (!glyphs.some(isShown)) return { glyphs, positions }
+  const mark = shapeText(font, '?', undefined)
+  return {
+    glyphs: glyphs.map(glyph => isShown(glyph) ? { ...mark.glyphs[0]!, codePoints: glyph.codePoints } : glyph),
+    positions: positions.map((position, index) => isShown(glyphs[index]!) ? mark.positions[0]! : position),
+  }
+}
 
 /**
  * The advance of a space that its font lacks, in em: the standard space
@@ -212,7 +229,7 @@ export const shapeRun = (string: string, run: StyledRun): ShapedRun => {
   // Itemization gives every run of a non-empty paragraph its font, and the
   // empty run its stack.
   if (font === undefined) throw new NuxtPdfError(PDF_ERROR_CODES.RenderError, 'A text run has no font.')
-  const shaped = shapeComposed(font, string.slice(run.start, run.end), featuresOf(run.attributes.fontVariantNumeric))
+  const shaped = withQuestionMarks(font, shapeComposed(font, string.slice(run.start, run.end), featuresOf(run.attributes.fontVariantNumeric)))
   const scale = run.attributes.scale || (font.unitsPerEm ? (run.attributes.fontSize || DEFAULT_FONT_SIZE) / font.unitsPerEm : 0)
   const spacing = run.attributes.characterSpacing || 0
   // An inline image is as wide as the image, a leader as its margins

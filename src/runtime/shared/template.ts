@@ -239,7 +239,7 @@ interface HyphenationUnavailableWarning {
 /**
  * A character that no font of its text contains: it shows the `.notdef`
  * glyph of the text's font (often an empty box), and a reader that copies
- * the text gets U+FFFD. One warning per character and render, on the first
+ * the text gets U+FFFD. A standard font, such as Helvetica, shows "?". One warning per character and render, on the first
  * page where it occurs. A PDF/A or PDF/UA document fails instead
  * (`PDF_TREE_INVALID`): both forbid the `.notdef` glyph.
  */

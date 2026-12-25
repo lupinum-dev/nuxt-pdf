@@ -185,7 +185,7 @@ const layoutWarningText = (warning: PdfLayoutWarning): string => {
     case 'PDF_HYPHENATION_UNAVAILABLE':
       return `<strong>No hyphenation patterns</strong> for the document language ${escapeHtml(`"${warning.language}"`)}, so words break only at soft hyphens. Set language to a supported tag, such as "de" or "en-GB", or add soft hyphens (U+00AD) to long words.`
     case 'PDF_GLYPH_MISSING':
-      return `<strong>U+${warning.codePoint.toString(16).toUpperCase().padStart(4, '0')}</strong> on page ${warning.pageNumber} is not in font ${escapeHtml(`"${warning.fontFamily}"`)} and shows as the font's empty box, or not at all in a standard font. Register a font that contains it and use it in fontFamily, or replace the character.`
+      return `<strong>U+${warning.codePoint.toString(16).toUpperCase().padStart(4, '0')}</strong> on page ${warning.pageNumber} is not in font ${escapeHtml(`"${warning.fontFamily}"`)} and shows as the font's empty box, or as "?" in a standard font. Register a font that contains it and use it in fontFamily, or replace the character.`
   }
 }
 

@@ -148,7 +148,7 @@ export const isBlank = (codePoint: number): boolean =>
  * no glyph for it, and it is neither an inline image's U+FFFC (the painter
  * draws the image) nor a blank character (`isBlank`). Itemization gives it
  * the first font of its stack only when no font of the stack has it, so it
- * shows the `.notdef` glyph of that font; the layout warns about it
+ * shows the `.notdef` glyph of that font, or "?" in a standard font; the layout warns about it
  * (layout-diagnostics.ts), and a PDF/A or PDF/UA claim rejects it (pdfa.ts).
  */
 export const isMissingGlyph = (font: Font, codePoint: number): boolean =>
