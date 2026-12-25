@@ -87,8 +87,9 @@ the e-invoice validators (`pnpm test:einvoice`), and the path and asset tests on
 - The package is on the stable line. A breaking change needs a `major`
   changeset. Start a prerelease line with `pnpm changeset pre enter next` in its
   own pull request.
-- Do not bypass the 24-hour dependency quarantine (`minimumReleaseAge`). Do not
-  add dependencies to `allowBuilds` without a reason.
+- Do not bypass the 24-hour dependency quarantine (`minimumReleaseAge`). Only our
+  own `@lupinum/*` scope is excluded. Do not add dependencies to `allowBuilds`
+  without a reason.
 - Pin GitHub Actions to full commit SHAs. Give each job only the permissions it
   needs. `release.yml`, `preview.yml` and the release scripts come from the
   Lupinum OSS starter; change them there first, then copy them.
