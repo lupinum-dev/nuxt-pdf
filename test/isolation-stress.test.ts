@@ -161,7 +161,7 @@ describe('render isolation stress', () => {
   }, 60_000)
 
   it('keeps every letter when an earlier render used a composite glyph', async () => {
-    // fontkit caches the O inside Ö without its code point. A font store shared
+    // fontkit 2 cached the O inside Ö without its code point. A font store shared
     // across renders then dropped the letter in the next document: "wn".
     const template = createPdfTemplate<StressProps>(
       'composite-glyph',

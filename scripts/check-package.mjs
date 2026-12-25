@@ -18,7 +18,6 @@ const expectedRelease = {
 const requiredFiles = [
   'API_REPORT.md',
   'CHANGELOG.md',
-  'CONFORMANCE.md',
   'LICENSE',
   'README.md',
   'THIRD_PARTY_NOTICES.md',
@@ -50,6 +49,9 @@ const forbiddenPrefixes = [
   'test/',
   'tmp/',
 ]
+
+/** Evidence for maintainers. The documentation links to it on GitHub. */
+const maintainerFiles = ['CONFORMANCE.md', 'CONTRACTS.md']
 
 const textExtensions = new Set([
   '.cts',
@@ -124,6 +126,7 @@ try {
       !forbiddenPrefixes.some(prefix => path.startsWith(prefix)),
       `Packed artifact contains a development-only path: ${path}.`,
     )
+    assert(!maintainerFiles.includes(basename(path)), `Packed artifact contains a maintainer document: ${path}.`)
   }
 
   const packedPackageJson = JSON.parse(readTarEntry(tarball, 'package.json'))

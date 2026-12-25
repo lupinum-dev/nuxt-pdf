@@ -22,12 +22,9 @@ declare module 'bidi-js' {
 }
 
 declare module 'unicode-properties' {
-  /** unicode-properties 1.4 ships no types; these are the calls the text layout makes. */
-  const unicode: {
-    /** The script name of a code point, such as `Latin`, `Common` or `Unknown`. */
-    getScript(codePoint: number): string
-    /** The general category of a code point, such as `Lu`, `Cc` or `Zs`. */
-    getCategory(codePoint: number): string
-  }
-  export default unicode
+  // unicode-properties 2.0 ships no types; these are the calls the text layout makes.
+  /** The script name of a code point, such as `Latin`, `Common` or `Unknown`. */
+  export function getScript(codePoint: number): string
+  /** The general category of a code point, such as `Lu`, `Cc` or `Zs`. */
+  export function getCategory(codePoint: number): string
 }

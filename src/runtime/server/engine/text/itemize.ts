@@ -7,7 +7,7 @@
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference -- ambient declaration must follow source imports into generated Nuxt consumer typechecks
 /// <reference path="./unicode.d.ts" />
 import bidiFactory from 'bidi-js'
-import unicode from 'unicode-properties'
+import { getCategory, getScript } from 'unicode-properties'
 import { NuxtPdfError, PDF_ERROR_CODES } from '../../../shared/errors'
 import { DEFAULT_FONT_SIZE, flattenRuns, type Paragraph, type StyledRun } from './attributed'
 import { clusterEnd, composedForm, composedClusters, isCombiningMark } from './compose'
@@ -105,7 +105,7 @@ const scriptRuns = ({ string }: Paragraph): StyledRun[] => {
   let lastScript = 'Unknown'
   let lastIndex = 0
   for (let index = 0; index < string.length; index += codePointLength(string, index, string.length)) {
-    const script = unicode.getScript(string.codePointAt(index)!)
+    const script = getScript(string.codePointAt(index)!)
     if (script !== lastScript && !IGNORED_SCRIPTS.has(script)) {
       if (lastScript !== 'Unknown') runs.push({ start: lastIndex, end: index, attributes: { script: lastScript } })
       lastIndex = index
@@ -125,13 +125,15 @@ const ATTACHMENT_CODE = 0xFFFC
  * A character that draws nothing and that fonts often lack: a control (a
  * tab, a line feed), a format character (a soft hyphen, a zero-width
  * joiner, a direction mark or another bidi control), a line or paragraph
- * separator, or a variation selector. In a font that lacks it, it takes no
+ * separator, a variation selector, or a noncharacter (Chrome copies U+FFFE
+ * for the hyphen at a line end of a PDF). In a font that lacks it, it takes no
  * room (shape.ts).
  */
 export const drawsNothing = (codePoint: number): boolean => {
-  const category = unicode.getCategory(codePoint)
+  const category = getCategory(codePoint)
   return category === 'Cc' || category === 'Cf' || category === 'Zl' || category === 'Zp'
     || (codePoint >= 0xFE00 && codePoint <= 0xFE0F) || (codePoint >= 0xE0100 && codePoint <= 0xE01EF)
+    || (codePoint & 0xFFFE) === 0xFFFE || (codePoint >= 0xFDD0 && codePoint <= 0xFDEF)
 }
 
 /**
@@ -139,7 +141,7 @@ export const drawsNothing = (codePoint: number): boolean => {
  * that lacks it never paints it (shape.ts); a space there still takes room.
  */
 export const isBlank = (codePoint: number): boolean =>
-  drawsNothing(codePoint) || unicode.getCategory(codePoint) === 'Zs'
+  drawsNothing(codePoint) || getCategory(codePoint) === 'Zs'
 
 /**
  * Whether a character drawn in `font` is missing there (D40): the font has
@@ -154,12 +156,18 @@ export const isMissingGlyph = (font: Font, codePoint: number): boolean =>
 
 /**
  * The code points of a laid-out line that are missing from their run's font
- * (`isMissingGlyph`), in line order. A mark that the font draws composed
- * with its base (compose.ts) is not missing.
+ * (`isMissingGlyph`), in line order. In a registered font they are those of
+ * the run's `.notdef` glyphs, id 0: a character that the font draws as an
+ * equivalent one ("ạ" as "a" and a dot, or composed with its mark,
+ * compose.ts) is not missing, also next to one that is. A standard font has
+ * no `.notdef`, so each character of the text is looked up.
  */
 export const missingCodePoints = (line: Line): number[] => line.runs.flatMap((run) => {
   const font = run.attributes.font?.[0]
   if (font === undefined) return []
+  if (font.type !== 'STANDARD') {
+    return run.glyphs.flatMap(glyph => glyph.id === 0 ? (('drawnCodePoints' in glyph && glyph.drawnCodePoints) || glyph.codePoints).filter(codePoint => isMissingGlyph(font, codePoint)) : [])
+  }
   const text = line.string.slice(run.start, run.end)
   const composed = composedClusters(font, text)
   const missing: number[] = []

@@ -11,10 +11,10 @@ corpus. It does not claim full React PDF API or test-suite compatibility.
 | Nuxt | `^4.4.8` |
 | Vue | `^3.5.0` |
 | React PDF reference | commit `d41a8207fb06a56e60fcb53ac0e18ce27e7d32d6` |
-| `fontkit` | `2.0.4` |
+| `fontkit` | `3.1.1` |
 | `yoga-layout` | `3.2.1` |
 | `@react-pdf/layout`, `@react-pdf/render`, `@react-pdf/textkit` | `4.6.1`, `4.5.1`, `6.3.0`, ported to TypeScript; not dependencies |
-| `bidi-js`, `hyphen`, `unicode-properties` | `1.0.3`, `1.14.1`, `1.4.1` |
+| `bidi-js`, `hyphen`, `unicode-properties` | `1.0.3`, `1.14.1`, `2.0.2` |
 
 The engine packages are exact pins. Compatibility must be re-evaluated when
 any of them changes.
@@ -683,12 +683,18 @@ page with `wrap={false}` or an automatic height.
   (`test/tagged.test.ts`). Not done: a tagged paragraph's parts (its marked
   content, inline links and inline images) follow paint order, so in
   right-to-left text they are in visual order, not in reading order;
-- combining marks that the font has render correctly but extraction can detach
-  mark association (experimental); a mark the font lacks draws the
-  precomposed letter when the font has it ("Å" for "A" + U+030A), which reads
-  as NFC, and is otherwise a missing character (`.notdef`, U+FFFD,
+- a letter and its combining mark draw the precomposed letter when the font
+  has it ("Å" for "A" + U+030A); without one, a mark that the font has renders
+  correctly but extraction can detach mark association (experimental), and a
+  mark the font lacks is a missing character (`.notdef`, U+FFFD,
   `PDF_GLYPH_MISSING`) (`test/text-layout.test.ts`, "combining marks the font
-  lacks");
+  lacks"). A letter that the font lacks but can draw from its parts, such as
+  "ạ" from "a" and a dot below, is drawn that way and is not missing
+  (`test/international-text.test.ts`);
+- Thai and Lao are not tested: the repository has no font for them. A SARA AM
+  after a tone mark, as in "น้ำ", is drawn with its ring above the tone mark
+  and not below it (seen with Tahoma and Noto Sans Lao), and its copied text
+  can hold an extra SARA AA;
 - a font weight needs its face: a static face paints only its registered
   weight, and a weight without a face fails with `PDF_LAYOUT_ERROR` that names
   the node and lists the faces (`test/engine.test.ts`);

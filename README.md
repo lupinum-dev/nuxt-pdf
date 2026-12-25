@@ -293,7 +293,7 @@ baselines.
 Read the [Nuxt PDF documentation](https://nuxt-pdf.lupinum.com) for authoring,
 assets, links, bookmarks, tables of contents, PDF/A and Factur-X, accessible
 PDF, testing, and
-the complete API reference. Read [CONFORMANCE.md](./CONFORMANCE.md) for the exact tested behavior
+the complete API reference. Read [CONFORMANCE.md](https://github.com/lupinum-dev/nuxt-pdf/blob/main/CONFORMANCE.md) for the exact tested behavior
 and known limitations.
 
 Coding agents should start with

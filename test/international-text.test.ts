@@ -199,6 +199,17 @@ describe('characters that no font of the text has', () => {
     expect(Buffer.from(rendered.bytes).toString('latin1')).not.toContain('/BaseFont /Helvetica')
   })
 
+  // Catches a part of a letter that takes the text of the whole letter:
+  // Roboto has no ǹ, fontkit draws "n" and a grave accent, and then each "n"
+  // of the document read "ǹ". Nothing is missing, so there is no warning.
+  it('reads each letter of a font that draws a missing letter in two parts', async () => {
+    const document = defineComponent(() => () => h(PdfDocument, null, () => h(PdfPage, { size: 'A6' }, () => h(PdfText, { style: { fontFamily: 'Roboto' } }, () => '\u01F9 nun'))))
+    const rendered = await renderPreparedPdfTemplate(document, {}, { fonts: [ROBOTO] })
+
+    expect(rendered.result.diagnostics.layoutWarnings).toEqual([])
+    expect(rendered.parsed.pages[0]!.text).toBe('\u01F9 nun')
+  })
+
   // Catches a wrong letter in a standard font: "Ł" is U+0141, and its low byte
   // 0x41 painted "A", so the name Łódź printed as "Aódz".
   it('paints no other letter for one that a standard font lacks', async () => {
@@ -211,6 +222,16 @@ describe('characters that no font of the text has', () => {
 })
 
 describe('blank characters', () => {
+  // Catches a noncharacter shown as an empty box, which also fails a PDF/A
+  // invoice: Chrome copies U+FFFE for the hyphen at a line end of a PDF.
+  it('paints no glyph for a noncharacter in text copied from a PDF', async () => {
+    const document = defineComponent(() => () => h(PdfDocument, null, () => h(PdfPage, { size: 'A6' }, () => h(PdfText, { style: { fontFamily: 'Roboto' } }, () => 'Rech\uFFFEnung'))))
+    const rendered = await renderPreparedPdfTemplate(document, {}, { fonts: [ROBOTO] })
+
+    expect(rendered.result.diagnostics.layoutWarnings).toEqual([])
+    expect(rendered.parsed.pages[0]!.text).toBe('Rechnung')
+  })
+
   // Catches a bidi control painted: Helvetica has no glyph for U+202E, and
   // its WinAnsi code is the low byte, 0x2E, so it painted a '.'. A control
   // takes no room either.

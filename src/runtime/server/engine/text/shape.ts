@@ -4,7 +4,7 @@
 import { NuxtPdfError, PDF_ERROR_CODES } from '../../../shared/errors'
 import { glyphWithCodePoints, type FontFeatures } from '../fonts'
 import { DEFAULT_FONT_SIZE, type RunStyle, type StyledRun } from './attributed'
-import { composedClusters } from './compose'
+import { clusterEnd, composedClusters } from './compose'
 import { drawsNothing, isBlank } from './itemize'
 import type { Font, Glyph, Position } from './types'
 import type { WrappedParagraph } from './words'
@@ -28,8 +28,8 @@ type FontShaping = { readonly glyphs: ReadonlyArray<Glyph>, readonly positions: 
 /**
  * The OpenType features a run turns on beyond the font's defaults:
  * `'tabular-nums'` is `tnum`. A font without the feature ignores it, so its
- * digits stay as they are, as in CSS. A new object each time: fontkit adds
- * its default features to the object it gets.
+ * digits stay as they are, as in CSS. A new object each time: fontkit may
+ * add `kern` to the object it gets.
  */
 export const featuresOf = (fontVariantNumeric: RunStyle['fontVariantNumeric'] | undefined): FontFeatures | undefined =>
   fontVariantNumeric === 'tabular-nums' ? { tnum: true } : undefined
@@ -50,6 +50,9 @@ export const shapeText = (font: Font, text: string, features?: FontFeatures): Fo
 export const codeUnitLength = (codePoints: readonly number[] | undefined): number =>
   (codePoints ?? []).reduce((length, codePoint) => length + (codePoint > 0xFFFF ? 2 : 1), 0)
 
+const codeUnits = (glyphs: readonly Glyph[]): number =>
+  glyphs.reduce((length, glyph) => length + codeUnitLength(glyph.codePoints), 0)
+
 const stringIndicesOf = (glyphs: FontShaping['glyphs']): number[] => {
   const indices: number[] = []
   glyphs.forEach((glyph, index) => {
@@ -69,40 +72,79 @@ const glyphIndicesOf = (glyphs: FontShaping['glyphs']): Array<number | undefined
   return indices
 }
 
+const codePointsOf = (text: string): number[] => [...text].map(character => character.codePointAt(0)!)
+
+/** The characters of a glyph, decomposed. */
+const decomposedText = (glyph: Glyph): string => String.fromCodePoint(...glyph.codePoints).normalize('NFD')
+
+/** The code points of glyphs that together draw `text`, `text.length` code units in all (`coverText`). */
+const coverGroup = (text: string, glyphs: readonly Glyph[]): readonly Glyph[] => {
+  if (codeUnits(glyphs) === text.length) return glyphs
+  const decomposed = glyphs.map(glyph => glyphWithCodePoints(glyph, codePointsOf(decomposedText(glyph))))
+  if (codeUnits(decomposed) === text.length) return decomposed
+  return glyphs.map((glyph, index) => glyphWithCodePoints(glyph, index === 0 ? codePointsOf(text) : []))
+}
+
+/** Whether the code points of the glyphs, in order, are those of `text`. */
+const drawsAsWritten = (text: string, glyphs: readonly Glyph[]): boolean => {
+  let at = 0
+  for (const glyph of glyphs) {
+    for (const codePoint of glyph.codePoints) {
+      if (text.codePointAt(at) !== codePoint) return false
+      at += codePoint > 0xFFFF ? 2 : 1
+    }
+  }
+  return at === text.length
+}
+
+/**
+ * The glyphs of a shaped text with code points that cover its code units one
+ * to one, so the offsets of the run, its line breaks and its text layer stay
+ * those of the text. Shaping may draw a canonically equivalent text: fontkit
+ * composes "e" + U+0301 to the glyph of "é", and compose.ts does so for a
+ * font without the mark. Both texts have the same length in NFD, which pairs
+ * each group of glyphs with its clusters. Glyphs that draw another text (a
+ * dotted circle that a shaper adds) keep the code points they have.
+ */
+const coverText = (text: string, glyphs: readonly Glyph[]): readonly Glyph[] => {
+  // Not the total length: "A\u030A" drawn as one "Å" and "ǹ" drawn as two
+  // parts add up to the same, and each cluster still needs its own glyphs.
+  if (drawsAsWritten(text, glyphs)) return glyphs
+  const covered: Glyph[] = []
+  let group: Glyph[] = []
+  let start = 0
+  let end = 0
+  /** NFD code units that the glyphs of the group have and its clusters lack. */
+  let ahead = 0
+  for (const glyph of glyphs) {
+    group.push(glyph)
+    ahead += decomposedText(glyph).length
+    while (ahead > 0 && end < text.length) {
+      const next = clusterEnd(text, end)
+      ahead -= text.slice(end, next).normalize('NFD').length
+      end = next
+    }
+    if (ahead !== 0) continue
+    covered.push(...coverGroup(text.slice(start, end), group))
+    group = []
+    start = end
+  }
+  return group.length === 0 && start === text.length ? covered : glyphs
+}
+
 /**
  * The font's shaping of a text, with each cluster the font draws composed
- * (compose.ts) shaped as its precomposed form. The first glyph of such a
- * form takes the cluster's code points and any other glyph of it none, so
- * the glyphs still cover the text's code units one to one: the offsets of
- * the run, its line breaks and its text layer stay those of the text.
+ * (compose.ts) shaped as its precomposed form.
  */
 const shapeComposed = (font: Font, text: string, features: FontFeatures | undefined): FontShaping => {
-  const clusters = composedClusters(font, text)
-  if (clusters.length === 0) return shapeText(font, text, features)
   let composedText = ''
   let at = 0
-  // For each cluster: where its form starts and ends in the composed text, and its own code points.
-  const forms = clusters.map((cluster) => {
-    composedText += text.slice(at, cluster.start)
-    const start = composedText.length
-    composedText += cluster.composed
-    at = cluster.end
-    return { start, end: composedText.length, codePoints: [...text.slice(cluster.start, cluster.end)].map(character => character.codePointAt(0)!) }
-  })
-  composedText += text.slice(at)
-  const shaped = shapeText(font, composedText, features)
-  let offset = 0
-  const glyphs: Glyph[] = []
-  for (const glyph of shaped.glyphs) {
-    const start = offset
-    offset += codeUnitLength(glyph.codePoints)
-    const form = forms.find(candidate => start < candidate.end && offset > candidate.start)
-    if (form === undefined) glyphs.push(glyph)
-    // A ligature across the edge of a form: the decomposed shaping.
-    else if (start < form.start || offset > form.end) return shapeText(font, text, features)
-    else glyphs.push(glyphWithCodePoints(glyph, start === form.start ? form.codePoints : []))
+  for (const { start, end, composed } of composedClusters(font, text)) {
+    composedText += text.slice(at, start) + composed
+    at = end
   }
-  return { glyphs, positions: shaped.positions }
+  const { glyphs, positions } = shapeText(font, composedText + text.slice(at), features)
+  return { glyphs: coverText(text, glyphs), positions }
 }
 
 /** U+FFFC, the character an inline image or a leader stands for. */

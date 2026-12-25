@@ -1,10 +1,14 @@
 import type { FontSubset } from './pdf/fonts'
 
 // The subset of a variable font instance (one registered weight). fontkit
-// 2.0.4 cannot subset an instance: its simple-glyph encoder calls
-// `new EncodeStream(size)` with a number where restructure 3 wants a buffer,
-// and a composite glyph keeps its unvaried component offsets. So the
-// instance's glyphs are written here as simple glyphs from the outline
+// 3.1.1 writes a wrong one for some fonts (`TTFSubset`, `TTFGlyphEncoder`):
+// - it truncates each delta of a scaled component, so the outline drifts (New
+//   York: 8 units);
+// - it renumbers points but keeps the hinting instructions that name them
+//   (Skia: half of the glyphs);
+// - it keeps the short `loca` format of the font, which overflows at 128 KB;
+// - it leaves `maxp` below the points of a resolved composite (Inter).
+// So the instance's glyphs are written here as simple glyphs from the outline
 // fontkit varies: `_getContours` applies `gvar` to every point and resolves
 // composites into their components, so no composite and no instruction is
 // written. The other tables are copied as fontkit's TrueType subset copies
@@ -17,7 +21,7 @@ interface ContourPoint {
   readonly onCurve: boolean
 }
 
-/** What this module reads of a fontkit 2.0 instance (`TTFFont` from `getVariation`); fontkit ships no types. */
+/** What this module reads of a fontkit 3.1 instance (`TTFFont` from `getVariation`) that fontkit's types leave out. */
 export interface InstanceSource {
   getGlyph(id: number): {
     _getContours(): ReadonlyArray<ReadonlyArray<ContourPoint>>
