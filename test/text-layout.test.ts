@@ -553,6 +553,17 @@ describe('combining marks the font lacks (D40)', () => {
     expect(missingCodePoints(line)).toEqual([0x308])
   })
 
+  // Catches a letter reported missing because another character of its run
+  // is the .notdef: Roboto has no ǹ, fontkit draws it as "n" and a grave
+  // accent. U+FFFE is blank, U+0308 after "q" is missing.
+  it.each([
+    ['\u01F9 q\u0308', [0x308]],
+    ['\u01F9\uFFFE nun', []],
+    ['\u01F9\u0308', [0x308]],
+  ])('reports only the characters that show the .notdef in %j', (string, missing) => {
+    expect(missingCodePoints(lineOf(string, 'roboto'))).toEqual(missing)
+  })
+
   // Catches clusters shifted against the text when the lengths cancel: "Å" is
   // one glyph for two code units, and "ǹ" drawn in parts had two code points
   // for one, so the space after "Å" took the glyph of "ǹ".
