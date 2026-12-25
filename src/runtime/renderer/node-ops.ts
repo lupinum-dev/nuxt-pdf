@@ -284,7 +284,7 @@ export const createPdfNodeOps = (
   ): PdfElementNode => {
     let elementType: PdfElementType
     if (!isPdfElementType(type)) {
-      onError(new NuxtPdfError(PDF_ERROR_CODES.TreeInvalid, `Unknown PDF primitive "${type}".`))
+      onError(new NuxtPdfError(PDF_ERROR_CODES.TreeInvalid, `Unknown PDF primitive "${type}". A PDF has no HTML elements: use <PdfView> for a box, <PdfText> for text and <PdfImage> for an image.`))
       // Vue still needs a host element so it can finish mounting and dispose the
       // component scope. The recorded error prevents this placeholder from ever
       // reaching layout or becoming public output.
