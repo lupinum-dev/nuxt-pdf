@@ -603,6 +603,23 @@ definePdf({ title: '${title}', sampleData: {} })
           await new Promise(resolveDelay => setTimeout(resolveDelay, 200))
         }
       }
+      // A helper with a syntax error breaks the PDF routes, not the rest of the app.
+      await writeFile(join(appDir, 'broken-helper.ts'), 'export const broken = 1 +\n')
+      await writeFile(join(appDir, 'pdfs', 'added.vue'), `<script setup lang="ts">
+import { broken } from '../broken-helper'
+definePdf({ sampleData: {} })
+</script>
+
+<template>
+  <PdfDocument><PdfPage><PdfText>{{ broken }}</PdfText></PdfPage></PdfDocument>
+</template>
+`)
+      const deadline = Date.now() + 20_000
+      while ((await fetchRoute('/_pdf/added')).status !== 500) {
+        assert(Date.now() < deadline, 'The preview does not report the broken helper.')
+        await new Promise(resolveDelay => setTimeout(resolveDelay, 200))
+      }
+      assert((await fetchRoute('/')).status === 200, 'A broken PDF helper breaks a page without a PDF.')
     },
   )
   await assertPdfSemantics(invoice.bytes)

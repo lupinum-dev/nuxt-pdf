@@ -121,8 +121,9 @@ export function installPdfDevServer(nuxt: Nuxt, options: PdfDevServerOptions): v
       runtimeImport,
     }),
   })
-  addServerHandler({ route: '/_pdf', handler: options.previewHandler })
-  addServerHandler({ route: '/_pdf/**', handler: options.previewHandler })
+  // Lazy, or Nuxt 5 loads every template with the server entry, and one that fails to load breaks every route.
+  addServerHandler({ route: '/_pdf', handler: options.previewHandler, lazy: true })
+  addServerHandler({ route: '/_pdf/**', handler: options.previewHandler, lazy: true })
 
   // Surface the existing /_pdf preview in Nuxt DevTools, mirroring the
   // iframe-tab pattern used by @nuxthub/core and vueuse.

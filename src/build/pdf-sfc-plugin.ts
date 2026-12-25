@@ -45,6 +45,11 @@ type PdfHotUpdateContext<Module> = {
   environment: { moduleGraph: { getModuleById(id: string): Module | undefined } }
 }
 
+/** The part of Vite's `resolveId` context the SFC plugin uses. */
+type PdfViteResolveContext = {
+  resolve(source: string, importer?: string, options?: { skipSelf?: boolean }): Promise<{ id: string } | null>
+}
+
 export type PdfSfcPlugin = {
   enforce: 'pre'
   /** Vite only (Nuxt 5): it finds the modules of a changed file by file name, which a virtual id hides. */
@@ -214,6 +219,22 @@ export const createPdfSfcPlugin = (
     },
   }
 }
+
+/**
+ * The same plugin for Nuxt 5, where Vite's environment `nitro` builds the server and also holds the Vue plugin.
+ * That one compiles every id ending in `.vue`, so an import by package path (a component of an installed layer)
+ * gets a virtual id here too.
+ */
+export const createPdfSfcVitePlugin = (plugin: PdfSfcPlugin) => ({
+  ...plugin,
+  applyToEnvironment: (environment: { name: string }): boolean => environment.name === 'nitro',
+  async resolveId(this: PdfViteResolveContext, source: string, importer?: string): Promise<string | null> {
+    const id = plugin.resolveId(source, importer)
+    if (id || !source.endsWith('.vue')) return id
+    const resolved = await this.resolve(source, importer, { skipSelf: true })
+    return resolved && plugin.resolveId(resolved.id)
+  },
+})
 
 /** Development: how a failed file is reported. */
 type PdfCompileRecovery = {

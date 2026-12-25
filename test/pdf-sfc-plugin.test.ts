@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   compilePdfSfc,
   createPdfSfcPlugin,
+  createPdfSfcVitePlugin,
   PdfSfcCompileError,
 } from '../src/build/pdf-sfc-plugin'
 import { mountPdfComponent } from '../src/runtime/renderer/render-component'
@@ -335,6 +336,13 @@ const problems = validateRichText(blocks)
     const environment = { moduleGraph: { getModuleById: (id: string) => id === invoiceId ? module : undefined } }
     expect(plugin.hotUpdate.call({ environment }, { file: invoiceFile, modules: [] })).toEqual([module])
     expect(plugin.hotUpdate.call({ environment }, { file: resolve('other.vue'), modules: [] })).toBeUndefined()
+
+    // A component of an installed layer, imported by package path: with its real `.vue` id the Vue plugin of
+    // Nuxt 5 compiles our output again and fails the build. Other `.vue` files of the app stay with that plugin.
+    const vitePlugin = createPdfSfcVitePlugin(plugin)
+    const context = { resolve: async (source: string) => ({ id: source === 'layer/pdfs/invoice.vue' ? invoiceFile : resolve('app/Mail.vue') }) }
+    expect(await vitePlugin.resolveId.call(context, 'layer/pdfs/invoice.vue', invoiceId!)).toBe(invoiceId)
+    expect(await vitePlugin.resolveId.call(context, 'emails/Mail.vue', resolve('server/api/mail.ts'))).toBeNull()
 
     const basicPlugin = createPdfSfcPlugin({
       files: new Map([[basicInvoiceFile, 'template' as const]]),

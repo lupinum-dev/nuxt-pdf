@@ -25,7 +25,7 @@ import {
   generatePdfRegistryTypes,
   generatePdfRuntimeRegistry,
 } from './build/generate-registry'
-import { createPdfSfcPlugin } from './build/pdf-sfc-plugin'
+import { createPdfSfcPlugin, createPdfSfcVitePlugin } from './build/pdf-sfc-plugin'
 import type { RemoteAssetOptions } from './runtime/server/assets/remote'
 import type { PdfLimitsOptions } from './runtime/server/render-limits'
 import type { PdfFontDeclaration } from './runtime/fonts'
@@ -338,7 +338,7 @@ export default defineNuxtModule<ModuleOptions>({
     // after the Vue plugin there, which would compile the templates first. `addVitePlugin` leaves that
     // environment out. Nuxt 4 has no such environment, so there this plugin does nothing.
     const vitePlugins = nuxt.options.vite.plugins ||= []
-    vitePlugins.push({ ...pdfSfcPlugin, applyToEnvironment: environment => environment.name === 'nitro' })
+    vitePlugins.push(createPdfSfcVitePlugin(pdfSfcPlugin))
 
     nuxt.hook('nitro:config', (nitroConfig) => {
       const rollupConfig = nitroConfig.rollupConfig ||= {}
