@@ -70,6 +70,10 @@ describe('parseRichTextMarkdown', () => {
       p(t('Peat'), { type: 'footnote', key: 'fn-p', children: [t('Source, '), t('2024', { bold: true }), t(', '), a('https://e.test', t('page')), t('.')] }, t(' and bogs'), { type: 'footnote', key: 'fn-p' }, t('.')),
     ]],
     ['a definition without a reference is dropped', 'Text.\n\n[^u]: Unused.\n', [p(t('Text.'))]],
+    // Catches comark's own security plugin, which takes props away before the mapping sees them.
+    ['a component keeps every prop', '::box{onclick="a" title="T"}\nb\n::', [component('box', { onclick: 'a', title: 'T' }, [p(t('b'))])]],
+    // Catches a word that vanishes from the PDF as an empty component.
+    ['a word after a bracket or a quotation mark is no component', '(:note) and ":x" and „:y“', [p(t('(:note) and ":x" and „:y“'))]],
     ['frontmatter is ignored', '---\ntitle: Report\n---\n\nBody', [p(t('Body'))]],
     ['references are decoded once, by comark', '&amp; &copy; &#65; a&nbsp;b `&amp;`', [p(t('& © A a b '), t('&amp;', { code: true }))]],
     ['raw block HTML: script dropped with its content, the rest mapped', '<script>alert(1)</script>\n\n<div>a <b>b</b></div>', [p(t('a '), t('b', { bold: true }))]],
