@@ -166,7 +166,7 @@ describe('parseRichTextMarkdown in the render worker', () => {
       if (response.ok) throw new Error('expected a failure')
       expect(errorFromWorker(response)).toMatchObject({
         code: PDF_ERROR_CODES.RenderError,
-        message: 'parseRichTextMarkdown needs the optional peer dependency "comark", which is not installed. Install it: pnpm add "comark@^0.9.2"',
+        message: 'parseRichTextMarkdown needs the optional peer dependency "comark", which is not installed. Install it: pnpm add "comark@^0.11.0"',
       })
     }
     finally {

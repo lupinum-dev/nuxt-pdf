@@ -3,6 +3,7 @@
 // worker that passes its time limit is ended without blocking the server.
 // comark is an optional peer dependency, loaded here on first use.
 
+import type { MarkdownExitPlugin } from 'comark'
 import { NuxtPdfError, PDF_ERROR_CODES } from '../shared/errors'
 import { mapComark } from './comark'
 import { richTextInvalid } from './limits'
@@ -13,11 +14,34 @@ export type ComarkParse = (markdown: string) => Promise<{ nodes: unknown }>
 
 const MODULE_NOT_FOUND: ReadonlySet<string> = new Set(['ERR_MODULE_NOT_FOUND', 'MODULE_NOT_FOUND'])
 
+// comark 0.11 runs its own `security` plugin by default, which takes props such
+// as `onclick` out of the tree without an issue. The mapping is the one
+// allowlist here: the model keeps every prop (D28). A plugin of the same name
+// replaces a default one.
+const noSecurity = { name: 'security' }
+
+const BEFORE_COMPONENT = /[ \t\n*_[\]})>]/
+
+// comark 0.11 also starts an inline component after `(` and quotation marks, so
+// the word in `(:note)` would vanish as an empty component. Only the characters
+// of comark 0.8 and 0.9 come before one, as on a Ginko page.
+const componentStart = {
+  name: 'pdf-component-start',
+  markdownItPlugins: [((md) => {
+    md.inline.ruler.before('comark_inline_component', 'pdf_component_start', (state, silent) => {
+      if (state.src[state.pos] !== ':' || state.pos === 0 || BEFORE_COMPONENT.test(state.src[state.pos - 1]!)) return false
+      if (!silent) state.pending += ':'
+      state.pos += 1
+      return true
+    })
+  }) satisfies MarkdownExitPlugin],
+}
+
 // comark's footnotes plugin writes `[^1]` and its definition as the footnote
 // markup of Markdown renderers, which the mapping turns into footnotes.
 const importComark = async (): Promise<ComarkParse> => {
   const [{ parseMarkdown }, { default: footnotes }] = await Promise.all([import('comark'), import('comark/plugins/footnotes')])
-  const plugins = [footnotes({ label: '', hr: false })] as const
+  const plugins = [footnotes({ label: '', hr: false }), noSecurity, componentStart]
   return markdown => parseMarkdown(markdown, { plugins })
 }
 
@@ -46,7 +70,7 @@ const loadOnce = async (load: () => Promise<ComarkParse>): Promise<ComarkParse> 
     if (typeof code !== 'string' || !MODULE_NOT_FOUND.has(code)) throw error
     throw new NuxtPdfError(
       PDF_ERROR_CODES.RenderError,
-      'parseRichTextMarkdown needs the optional peer dependency "comark", which is not installed. Install it: pnpm add "comark@^0.9.2"',
+      'parseRichTextMarkdown needs the optional peer dependency "comark", which is not installed. Install it: pnpm add "comark@^0.11.0"',
       { cause: error },
     )
   }
