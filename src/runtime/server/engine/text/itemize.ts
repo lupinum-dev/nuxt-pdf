@@ -156,14 +156,18 @@ export const isMissingGlyph = (font: Font, codePoint: number): boolean =>
 
 /**
  * The code points of a laid-out line that are missing from their run's font
- * (`isMissingGlyph`), in line order. A mark that the font draws composed
- * with its base (compose.ts) is not missing, and neither is a character that
- * fontkit draws as an equivalent one ("ạ" as "a" and a dot): a run without the
- * `.notdef` glyph, id 0, lacks nothing.
+ * (`isMissingGlyph`), in line order. In a registered font they are those of
+ * the run's `.notdef` glyphs, id 0: a character that the font draws as an
+ * equivalent one ("ạ" as "a" and a dot, or composed with its mark,
+ * compose.ts) is not missing, also next to one that is. A standard font has
+ * no `.notdef`, so each character of the text is looked up.
  */
 export const missingCodePoints = (line: Line): number[] => line.runs.flatMap((run) => {
   const font = run.attributes.font?.[0]
-  if (font === undefined || (font.type !== 'STANDARD' && !run.glyphs.some(glyph => glyph.id === 0))) return []
+  if (font === undefined) return []
+  if (font.type !== 'STANDARD') {
+    return run.glyphs.flatMap(glyph => glyph.id === 0 ? (('drawnCodePoints' in glyph && glyph.drawnCodePoints) || glyph.codePoints).filter(codePoint => isMissingGlyph(font, codePoint)) : [])
+  }
   const text = line.string.slice(run.start, run.end)
   const composed = composedClusters(font, text)
   const missing: number[] = []

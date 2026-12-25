@@ -85,6 +85,18 @@ const coverGroup = (text: string, glyphs: readonly Glyph[]): readonly Glyph[] =>
   return glyphs.map((glyph, index) => glyphWithCodePoints(glyph, index === 0 ? codePointsOf(text) : []))
 }
 
+/** Whether the code points of the glyphs, in order, are those of `text`. */
+const drawsAsWritten = (text: string, glyphs: readonly Glyph[]): boolean => {
+  let at = 0
+  for (const glyph of glyphs) {
+    for (const codePoint of glyph.codePoints) {
+      if (text.codePointAt(at) !== codePoint) return false
+      at += codePoint > 0xFFFF ? 2 : 1
+    }
+  }
+  return at === text.length
+}
+
 /**
  * The glyphs of a shaped text with code points that cover its code units one
  * to one, so the offsets of the run, its line breaks and its text layer stay
@@ -95,7 +107,9 @@ const coverGroup = (text: string, glyphs: readonly Glyph[]): readonly Glyph[] =>
  * dotted circle that a shaper adds) keep the code points they have.
  */
 const coverText = (text: string, glyphs: readonly Glyph[]): readonly Glyph[] => {
-  if (codeUnits(glyphs) === text.length) return glyphs
+  // Not the total length: "A\u030A" drawn as one "Å" and "ǹ" drawn as two
+  // parts add up to the same, and each cluster still needs its own glyphs.
+  if (drawsAsWritten(text, glyphs)) return glyphs
   const covered: Glyph[] = []
   let group: Glyph[] = []
   let start = 0
