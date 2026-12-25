@@ -16,23 +16,25 @@ const current = {
   'comark': '0.9.4',
   'typescript': '5.9.3',
 }
-const { comark: _comark, ...withoutComark } = current
+const newest = { ...current, typescript: '6.0.3' }
+const { comark: _comark, ...withoutComark } = newest
 
 describe('packed consumer version profiles', () => {
   // Catches a matrix that never tests the lowest comark, or never an app
-  // without the optional peer (its build and its typed error).
-  it('derives minima from peers, keeps the actual current toolchain and adds a profile without comark', () => {
+  // without the optional peer (its build and its typed error). Also a new app
+  // with TypeScript 6, which npm refused while the peer range was 5.9 only.
+  it('derives minima from peers, takes TypeScript 6 for the current versions and adds a profile without comark', () => {
     expect(consumerVersions(peers, current)).toEqual([
       { name: 'minimum', versions: { ...current, 'nuxt': '4.2.0', 'vue': '3.4.0', 'pdfjs-dist': '5.1.0', '@napi-rs/canvas': '0.1.2', 'comark': '0.8.1' } },
-      { name: 'current', versions: current },
+      { name: 'current', versions: newest },
       { name: 'without-comark', versions: withoutComark },
     ])
   })
 
   it('does not repeat identical profiles', () => {
     const versions = { ...current, 'nuxt': '4.2.0', 'vue': '3.4.0', 'pdfjs-dist': '5.1.0', '@napi-rs/canvas': '0.1.2', 'comark': '0.8.1' }
-    const { comark: _minimumComark, ...without } = versions
-    expect(consumerVersions(peers, versions)).toEqual([{ name: 'current', versions }, { name: 'without-comark', versions: without }])
+    const { comark: _minimumComark, ...without } = { ...versions, typescript: '6.0.3' }
+    expect(consumerVersions(peers, versions)).toEqual([{ name: 'current', versions: { ...versions, typescript: '6.0.3' } }, { name: 'without-comark', versions: without }])
   })
 
   // Catches a declared Nuxt 5 range that no packed app tests, or a preview that becomes the minimum.
