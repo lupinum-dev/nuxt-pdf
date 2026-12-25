@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { fetch as nuxtFetch, setup } from '@nuxt/test-utils/e2e'
-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { fetch as nuxtFetch, setup, useTestContext } from '@nuxt/test-utils/e2e'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { version } from '../package.json'
 import NuxtPdf from '../src/module'
 import { parsePdf } from '../src/test/pdf'
@@ -108,15 +108,7 @@ const pdfText = async (path: string): Promise<string> => {
   return parsed.pages[0]?.text ?? ''
 }
 
-// `nuxt dev` needs Node 22.21 (engines of @nuxt/cli). On 22.14, the lowest version this package
-// supports, its dev server restarts by itself and these tests fail on Linux. The rest of the suite runs there.
-const [nodeMajor = 0, nodeMinor = 0] = process.versions.node.split('.').map(Number)
-const nuxtDevRuns = nodeMajor > 22 || nodeMinor >= 21
-
-describe.skipIf(!nuxtDevRuns)('Nuxt module in development', async () => {
-  // Vitest runs this function also when the suite is skipped.
-  if (!nuxtDevRuns) return
-
+describe('Nuxt module in development', async () => {
   // A throwaway app inside the repository, so it resolves `nuxt` and `vue`
   // from the root node_modules. The tests add, edit and remove its files.
   await mkdir('.tmp', { recursive: true })
@@ -165,12 +157,11 @@ export default defineNuxtConfig({
   // Registered before `setup`, so it runs after the server has stopped.
   afterAll(() => rm(rootDir, { recursive: true, force: true }))
 
-  // With `dev: true`, test-utils builds a second Nuxt in this process besides
-  // the `nuxi _dev` server. Both rebuild Nitro on a file change; with one
-  // build directory the slower one overwrote `.nuxt/dev/index.mjs`, and the
-  // server then answered with this process's `#setup-id`, as if it had
-  // restarted. A build directory of its own keeps that copy apart.
-  await setup({ dev: true, rootDir, nuxtConfig: { buildDir: join(rootDir, '.nuxt-test-process') } })
+  // With `dev: true`, test-utils builds a second Nuxt in this process, in the build directory of the dev server. Both
+  // rebuild on a file change and overwrite each other's files: the server then answered 500, or with this process's
+  // `#setup-id`, as if it had restarted. So the second one is closed before a test changes a file.
+  await setup({ dev: true, rootDir })
+  beforeAll(() => useTestContext().nuxt!.close())
 
   it('keeps the server up when a template or component fails to compile, and shows where', async () => {
     const index = await page('/_pdf')
