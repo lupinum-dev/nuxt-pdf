@@ -5,6 +5,7 @@
 //   pnpm vitest run test/text-layout.test.ts                       fixed seed, 200 texts
 //   NUXT_PDF_TEXT_RUNS=5000 NUXT_PDF_TEXT_SEED=7 pnpm vitest run test/text-layout.test.ts
 import { readdirSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import fc from 'fast-check'
 import hyphen from 'hyphen'
 import german from 'hyphen/patterns/de-1996.js'
