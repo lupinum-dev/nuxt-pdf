@@ -1,6 +1,6 @@
 {
   "name": "@lupinum/nuxt-pdf",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Generate PDFs from typed Vue templates in Nuxt: invoices, reports and more, rendered on the server without a headless browser",
   "keywords": [
     "nuxt",

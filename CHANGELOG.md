@@ -4,6 +4,18 @@ All notable changes to `@lupinum/nuxt-pdf` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.1.1
+
+### Patch Changes
+
+- [#119](https://github.com/lupinum-dev/nuxt-pdf/pull/119) [`84cf98e`](https://github.com/lupinum-dev/nuxt-pdf/commit/84cf98e72f32707375ff52bddaa50f11443a4b53) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Add support for `comark` 0.11, the optional package that `parseRichTextMarkdown` uses. Versions 0.8 and 0.9 still work.
+  
+  - Component props and words such as `(:note)` give the same model with each version.
+  - comark 0.11 prints texts that older versions lost: two footnotes side by side (`[^1][^2]`) and text after a `{` without a `}`.
+  - With comark 0.11, a footnote definition between two list items ends the list. Put the definitions at the end of the text.
+
+- [#121](https://github.com/lupinum-dev/nuxt-pdf/pull/121) [`7ca487d`](https://github.com/lupinum-dev/nuxt-pdf/commit/7ca487d5c37da71958abfa8dbda8cc72e17b050f) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Fix the install in a project with TypeScript 6: npm refused it, because the package allowed only TypeScript 5.9. Now it allows 5.9 and 6.
+
 ## 1.1.0
 
 ### Minor Changes
