@@ -553,6 +553,16 @@ describe('combining marks the font lacks (D40)', () => {
     expect(missingCodePoints(line)).toEqual([0x308])
   })
 
+  // Catches clusters shifted against the text when the lengths cancel: "Å" is
+  // one glyph for two code units, and "ǹ" drawn in parts had two code points
+  // for one, so the space after "Å" took the glyph of "ǹ".
+  it('keeps each cluster on its own glyph when a composed and a decomposed letter cancel', () => {
+    const line = lineOf('A\u030A \u01F9 nun', 'roboto')
+
+    expect(line.runs.flatMap(run => run.stringIndices)).toEqual([0, 0, 1, 2, 3, 4, 5, 6])
+    expect(glyphsOf(line).slice(0, 3).map(glyph => glyph.codePoints)).toEqual([[0x41, 0x30A], [0x20], [0x1F9]])
+  })
+
   // Catches a mark that leaves its base for the first font of the stack:
   // the base comes from the fallback font, which draws them composed.
   it('keeps a mark with its base from a fallback font that draws them composed', () => {
