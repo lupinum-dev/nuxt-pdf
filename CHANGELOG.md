@@ -4,6 +4,33 @@ All notable changes to `@lupinum/nuxt-pdf` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.1.0
+
+### Minor Changes
+
+- [#113](https://github.com/lupinum-dev/nuxt-pdf/pull/113) [`e110f7a`](https://github.com/lupinum-dev/nuxt-pdf/commit/e110f7a3d0a83dd9b4edde9dfa8cf4879ccdd797) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Change the font library fontkit from 2.0.4 to 3.1.1, which closes three denial-of-service bugs in the reading of damaged font files.
+  
+  Lines can break at other places, and a long document can get a page more or less. Compare your documents before and after the update, first those with an exact layout:
+  
+  - Inter and other fonts that name a kerning rule twice no longer kern twice. Text without letters, such as `24.0.0` and `1.234,56`, becomes up to 5 % wider, as in a browser.
+  - A weight of a variable font has whole-number letter widths, as in a browser.
+  - A font with the `USE_TYPO_METRICS` flag takes its line height from its typographic metrics.
+  - A letter written as a base and a combining mark, as macOS writes file names, draws the accented letter of the font when the font has that letter, and copies as that letter. A combination that the font has neither as a letter nor as a mark, such as `q` with U+0308 in Roboto, still shows the empty box.
+  - An accented letter that the font lacks is drawn from its parts when the font has them, such as `ạ` from `a` and a dot. Before, it was an empty box.
+  - A character that is not in Unicode 12, such as an emoji or a currency sign of a later version, and that your font lacks shows the empty box of the font and gives the warning `PDF_GLYPH_MISSING`; a PDF/A or PDF/UA document fails with `PDF_TREE_INVALID`. The built-in fonts have no empty box: they leave the character out and give the warning. Before, it was left out without a warning.
+
+- [#114](https://github.com/lupinum-dev/nuxt-pdf/pull/114) [`596f86e`](https://github.com/lupinum-dev/nuxt-pdf/commit/596f86e6b9d1463aa9badb9b3c4a317bd4ca53b2) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Add preview support for Nuxt 5. The package now installs on Nuxt 5 alpha versions, and an app needs no `vite.vue.exclude` for its `pdfs/` folder. Nuxt 4 stays the supported version until Nuxt 5 is stable.
+
+- [#118](https://github.com/lupinum-dev/nuxt-pdf/pull/118) [`73e5b76`](https://github.com/lupinum-dev/nuxt-pdf/commit/73e5b76740e43603b525ba419314fde6f0b387a0) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Change what a built-in font shows for a letter it does not contain.
+  
+  Helvetica, Times and Courier hold Western European letters only. A letter such as "Ł" was left out of the page, so a name could be wrong without a sign of it. It now shows as "?". The layout warning `PDF_GLYPH_MISSING` stays the same. Lines with such a letter get a little wider. Register a font that contains the letter to show it.
+
+### Patch Changes
+
+- [#113](https://github.com/lupinum-dev/nuxt-pdf/pull/113) [`e110f7a`](https://github.com/lupinum-dev/nuxt-pdf/commit/e110f7a3d0a83dd9b4edde9dfa8cf4879ccdd797) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Remove `CONFORMANCE.md` and `CONTRACTS.md` from the npm package. Read [CONFORMANCE.md](https://github.com/lupinum-dev/nuxt-pdf/blob/main/CONFORMANCE.md) on GitHub.
+
+- [#114](https://github.com/lupinum-dev/nuxt-pdf/pull/114) [`596f86e`](https://github.com/lupinum-dev/nuxt-pdf/commit/596f86e6b9d1463aa9badb9b3c4a317bd4ca53b2) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Remove data that no app needs: the API report from the npm package, and two copies of the Norwegian hyphenation patterns from the server build (1.1 MB). Norwegian text breaks as before.
+
 ## 1.0.2
 
 ### Patch Changes
