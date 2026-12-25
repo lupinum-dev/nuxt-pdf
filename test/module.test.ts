@@ -108,7 +108,12 @@ const pdfText = async (path: string): Promise<string> => {
   return parsed.pages[0]?.text ?? ''
 }
 
-describe('Nuxt module in development', async () => {
+// `nuxt dev` needs Node 22.21 (engines of @nuxt/cli). On 22.14, the lowest version this package
+// supports, its dev server restarts by itself and these tests fail on Linux. The rest of the suite runs there.
+const [nodeMajor = 0, nodeMinor = 0] = process.versions.node.split('.').map(Number)
+const nuxtDevRuns = nodeMajor > 22 || nodeMinor >= 21
+
+describe.skipIf(!nuxtDevRuns)('Nuxt module in development', async () => {
   // A throwaway app inside the repository, so it resolves `nuxt` and `vue`
   // from the root node_modules. The tests add, edit and remove its files.
   await mkdir('.tmp', { recursive: true })
