@@ -8,7 +8,7 @@ corpus. It does not claim full React PDF API or test-suite compatibility.
 | Layer | Tested boundary |
 |---|---|
 | Node.js | `^22.14.0`, `^24.0.0`, or `^26.0.0` |
-| Nuxt | `^4.4.8` |
+| Nuxt | `^4.4.8`; Nuxt 5 as a preview, one alpha version |
 | Vue | `^3.5.0` |
 | React PDF reference | commit `d41a8207fb06a56e60fcb53ac0e18ce27e7d32d6` |
 | `fontkit` | `3.1.1` |

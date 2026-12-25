@@ -40,8 +40,15 @@ export type PdfSfcPluginContext = {
   resolve?(source: string, importer?: string, options?: { skipSelf?: boolean }): Promise<unknown>
 }
 
+/** The part of Vite's `hotUpdate` context the SFC plugin uses. */
+type PdfHotUpdateContext<Module> = {
+  environment: { moduleGraph: { getModuleById(id: string): Module | undefined } }
+}
+
 export type PdfSfcPlugin = {
   enforce: 'pre'
+  /** Vite only (Nuxt 5): it finds the modules of a changed file by file name, which a virtual id hides. */
+  hotUpdate<Module>(this: PdfHotUpdateContext<Module>, options: { file: string, modules: Module[] }): Module[] | undefined
   load(this: PdfSfcPluginContext, id: string): Promise<PdfSfcTransformResult | null>
   name: 'nuxt-pdf:sfc'
   resolveId(source: string, importer?: string): string | null
@@ -133,6 +140,8 @@ export const createPdfSfcPlugin = (
   options: PdfSfcPluginOptions,
 ): PdfSfcPlugin => {
   const recovery = compileRecoveryOf(options.onCompileError)
+  /** The virtual ids to compile again when a file changes. */
+  const idsByFile = new Map<string, Set<string>>()
   return {
     name: 'nuxt-pdf:sfc',
     enforce: 'pre',
@@ -153,8 +162,13 @@ export const createPdfSfcPlugin = (
       const kind = options.files.get(filename)
       if (!kind) return null
 
+      const watch = (file: string) => {
+        this.addWatchFile(file)
+        const key = forwardSlashes(file)
+        idsByFile.set(key, (idsByFile.get(key) ?? new Set()).add(id))
+      }
       // Watched before compiling, so a fix rebuilds even after a failure.
-      this.addWatchFile(filename)
+      watch(filename)
       let source: string
       try {
         source = await readFile(filename, 'utf8')
@@ -172,7 +186,7 @@ export const createPdfSfcPlugin = (
         kind,
         options,
         recovery,
-        file => this.addWatchFile(file),
+        watch,
         bundlerOf(this, id),
       )
     },
@@ -193,6 +207,10 @@ export const createPdfSfcPlugin = (
         watcherOf(this),
         bundlerOf(this, id),
       )
+    },
+    hotUpdate({ file, modules }) {
+      const found = [...idsByFile.get(file) ?? []].flatMap(id => this.environment.moduleGraph.getModuleById(id) ?? [])
+      return found.length > 0 ? [...modules, ...found] : undefined
     },
   }
 }

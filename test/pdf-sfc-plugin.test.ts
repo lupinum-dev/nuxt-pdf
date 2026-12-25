@@ -329,6 +329,13 @@ const problems = validateRichText(blocks)
     expect(plugin.resolveId('./Unknown.vue', invoiceId!)).toBeNull()
 
     const basicInvoiceFile = resolve('test/fixtures/basic/pdfs/invoice.vue')
+    // Vite looks up a changed file by name and does not know the virtual id (Nuxt 5): without the
+    // hook an edited template keeps its old output until a restart.
+    const module = { id: invoiceId }
+    const environment = { moduleGraph: { getModuleById: (id: string) => id === invoiceId ? module : undefined } }
+    expect(plugin.hotUpdate.call({ environment }, { file: invoiceFile, modules: [] })).toEqual([module])
+    expect(plugin.hotUpdate.call({ environment }, { file: resolve('other.vue'), modules: [] })).toBeUndefined()
+
     const basicPlugin = createPdfSfcPlugin({
       files: new Map([[basicInvoiceFile, 'template' as const]]),
     })

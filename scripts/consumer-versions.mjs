@@ -2,12 +2,15 @@ const frameworkPackages = ['nuxt', 'vue', 'pdfjs-dist', '@napi-rs/canvas', 'coma
 // Optional peers that one more profile leaves out: the app must still build
 // and render, and the feature must fail with its typed error.
 const optionalFeaturePackages = ['comark']
+// Nuxt 5 is a preview: one pinned alpha, moved by hand. It leaves the server engine to the app.
+const previewRange = '^5.0.0-0'
+const previewVersions = { nuxt: '5.0.0-alpha.0', nitro: '3.0.261221-rc' }
 const compare = (left, right) => left[0] - right[0] || left[1] - right[1] || left[2] - right[2]
 
 export function consumerVersions(peers, current) {
   const minimum = { ...current }
   for (const name of frameworkPackages) {
-    const ranges = peers[name]?.split(' || ').map(range => range.match(/^\^(\d+)\.(\d+)\.(\d+)$/))
+    const ranges = peers[name]?.split(' || ').filter(range => `${name}@${range}` !== `nuxt@${previewRange}`).map(range => range.match(/^\^(\d+)\.(\d+)\.(\d+)$/))
     if (!ranges?.length || ranges.some(range => !range)) {
       throw new Error(`Define a consumer profile for unsupported ${name} peer range: ${peers[name]}`)
     }
@@ -21,7 +24,11 @@ export function consumerVersions(peers, current) {
   }
   const withoutOptional = Object.fromEntries(Object.entries(current).filter(([name]) => !optionalFeaturePackages.includes(name)))
   const optional = { name: `without-${optionalFeaturePackages.join('-')}`, versions: withoutOptional }
-  return frameworkPackages.every(name => minimum[name] === current[name])
+  const profiles = frameworkPackages.every(name => minimum[name] === current[name])
     ? [{ name: 'current', versions: current }, optional]
     : [{ name: 'minimum', versions: minimum }, { name: 'current', versions: current }, optional]
+  if (peers.nuxt.split(' || ').includes(previewRange)) {
+    profiles.push({ name: 'nuxt-5-preview', versions: { ...current, ...previewVersions } })
+  }
+  return profiles
 }

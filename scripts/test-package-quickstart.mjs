@@ -99,6 +99,9 @@ const checkInstalledVersions = async (appDir, versions) => {
   console.log(`Installed Nuxt ${versions.nuxt}, application Vue ${versions.vue}, PDF Vue ${packageVue.version}, Nuxt Vue ${internalVue.version}.`)
 }
 
+// Nuxt 5 does not auto-import the h3 helpers in server routes.
+const h3Import = versions => versions.nitro === undefined ? '' : 'import { defineEventHandler } from \'nuxt/server\'\n'
+
 const writeFixture = async (appDir, tarball, manager, versions) => {
   const packageSpec = `file:${relative(appDir, tarball).replaceAll('\\', '/')}`
   await Promise.all([
@@ -120,6 +123,7 @@ const writeFixture = async (appDir, tarball, manager, versions) => {
       [packageJson.name]: packageSpec,
       nuxt: versions.nuxt,
       vue: versions.vue,
+      ...versions.nitro === undefined ? {} : { nitro: versions.nitro },
       ...versions.comark === undefined ? {} : { comark: versions.comark },
     },
     devDependencies: {
@@ -304,7 +308,7 @@ definePdf<InvoiceProps>({
 `)
 
   await writeFile(join(appDir, 'server', 'api', 'invoice.get.ts'), `import { pdf } from '#pdf'
-
+${h3Import(versions)}
 export default defineEventHandler(async () => {
   const props: Parameters<typeof pdf.invoice.render>[0] = {
     invoice: {
@@ -351,7 +355,7 @@ definePdf<ArticleProps>({
 `)
 
   await writeFile(join(appDir, 'server', 'api', 'markdown.get.ts'), `import { NuxtPdfError, parseRichTextMarkdown, pdf } from '#pdf'
-
+${h3Import(versions)}
 export default defineEventHandler(async () => {
   try {
     const content = await parseRichTextMarkdown('## Packed Markdown\\n\\nParsed in the **render worker**.')
@@ -422,7 +426,8 @@ else if (parsed?.code !== 'PDF_RENDER_ERROR' || !String(parsed.message).includes
 }
 
 const assertPdfSemantics = async (bytes) => {
-  assert(bytes.subarray(0, 5).toString() === '%PDF-', 'Production route did not return PDF bytes.')
+  assert(bytes.subarray(0, 5).toString() === '%PDF-', 'The PDF route did not return PDF bytes.')
+  assert(bytes.includes('+SourceCodePro-Regular'), 'The PDF does not embed the custom font.')
 
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const loadingTask = getDocument({
@@ -454,13 +459,13 @@ const assertPdfSemantics = async (bytes) => {
 
 /** The production Markdown route: a PDF with the parsed text, or the typed missing-package error. */
 const assertMarkdownRoute = async ({ bytes, headers, status }, hasComark) => {
-  assert(status === 200, `Production Markdown route returned ${status}: ${bytes.toString().slice(0, 300)}`)
+  assert(status === 200, `The Markdown route returned ${status}: ${bytes.toString().slice(0, 300)}`)
   if (!hasComark) {
     const body = JSON.parse(bytes.toString())
-    assert(body.code === 'PDF_RENDER_ERROR' && body.message.includes('pnpm add "comark@'), `Production Markdown route without comark answered ${JSON.stringify(body)}.`)
+    assert(body.code === 'PDF_RENDER_ERROR' && body.message.includes('pnpm add "comark@'), `The Markdown route without comark answered ${JSON.stringify(body)}.`)
     return
   }
-  assert(headers.get('content-type') === 'application/pdf', 'Production Markdown route did not return a PDF.')
+  assert(headers.get('content-type') === 'application/pdf', 'The Markdown route did not return a PDF.')
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const loadingTask = getDocument({ data: new Uint8Array(bytes), disableWorker: true, verbosity: 0 })
   try {
@@ -485,10 +490,11 @@ const availablePort = () => new Promise((resolvePort, reject) => {
   })
 })
 
-const executeBuiltRoutes = async (appDir, paths) => {
+/** Starts a server of the app, answers every path, runs `whileRunning` and stops the server. */
+const executeRoutes = async (appDir, arguments_, paths, whileRunning) => {
   const port = await availablePort()
   const output = []
-  const server = spawn(process.execPath, ['.output/server/index.mjs'], {
+  const server = spawn(process.execPath, arguments_, {
     cwd: appDir,
     env: {
       ...process.env,
@@ -501,10 +507,10 @@ const executeBuiltRoutes = async (appDir, paths) => {
   server.stderr.on('data', chunk => output.push(String(chunk)))
 
   try {
-    const deadline = Date.now() + 30_000
+    const deadline = Date.now() + 60_000
     while (Date.now() < deadline) {
       if (server.exitCode !== null) {
-        throw new Error(`Built Nuxt server exited early:\n${output.join('')}`)
+        throw new Error(`Nuxt server exited early:\n${output.join('')}`)
       }
       const fetchRoute = async (path) => {
         const response = await fetch(`http://127.0.0.1:${port}${path}`)
@@ -520,11 +526,12 @@ const executeBuiltRoutes = async (appDir, paths) => {
       if (first && first.status !== 503) {
         const results = [first]
         for (const path of paths.slice(1)) results.push(await fetchRoute(path))
+        await whileRunning?.(fetchRoute)
         return results
       }
       await new Promise(resolveDelay => setTimeout(resolveDelay, 100))
     }
-    throw new Error(`Timed out waiting for the built Nuxt server:\n${output.join('')}`)
+    throw new Error(`Timed out waiting for the Nuxt server:\n${output.join('')}`)
   }
   finally {
     if (server.exitCode === null) {
@@ -552,6 +559,11 @@ const assertProductionBoundary = async (appDir) => {
     'Development preview code leaked into the production server build.',
   )
 
+  assert(
+    serverFiles.some(path => basename(path).startsWith('nuxt-pdf-render-worker')),
+    'The render worker has no chunk of its own, so it loads Vue and server code too.',
+  )
+
   const clientDirectory = join(appDir, '.output/public/_nuxt')
   const clientFiles = await readdir(clientDirectory, { recursive: true })
   const clientSources = await Promise.all(
@@ -566,6 +578,38 @@ const assertProductionBoundary = async (appDir) => {
     ),
     'PDF engine code leaked into the production client bundle.',
   )
+}
+
+/** `nuxt dev`: the routes and the preview. The main suite covers this for Nuxt 4. */
+const assertDevelopmentServer = async (appDir, hasComark) => {
+  const [invoice, markdown, index, viewer, raw] = await executeRoutes(
+    appDir,
+    ['node_modules/nuxt/bin/nuxt.mjs', 'dev', '--no-fork'],
+    ['/api/invoice', '/api/markdown', '/_pdf', '/_pdf/invoice', '/_pdf/invoice.pdf'],
+    async (fetchRoute) => {
+      // A new file reaches the registry and an edited one is compiled again, both without a restart.
+      for (const title of ['First title', 'Second title']) {
+        await writeFile(join(appDir, 'pdfs', 'added.vue'), `<script setup lang="ts">
+definePdf({ title: '${title}', sampleData: {} })
+</script>
+
+<template>
+  <PdfDocument><PdfPage><PdfText>Added</PdfText></PdfPage></PdfDocument>
+</template>
+`)
+        const deadline = Date.now() + 20_000
+        while (!(await fetchRoute('/_pdf/added')).bytes.toString().includes(title)) {
+          assert(Date.now() < deadline, `The preview does not show the new template with "${title}".`)
+          await new Promise(resolveDelay => setTimeout(resolveDelay, 200))
+        }
+      }
+    },
+  )
+  await assertPdfSemantics(invoice.bytes)
+  await assertMarkdownRoute(markdown, hasComark)
+  assert(index.bytes.toString().includes('href="/_pdf/invoice"'), 'The preview index does not list the invoice.')
+  assert(viewer.bytes.toString().includes('<iframe'), `The preview page shows no PDF: ${viewer.bytes.toString().slice(0, 300)}`)
+  await assertPdfSemantics(raw.bytes)
 }
 
 const temporaryDirectory = await mkdtemp(join(tmpdir(), 'nuxt-pdf-quickstart-'))
@@ -635,7 +679,7 @@ try {
         const agentDocs = await readFile(join(await realpath(join(appDir, 'node_modules', packageJson.name)), 'dist/agent/AGENTS.md'), 'utf8')
         assert(agentDocs.startsWith(`# ${packageJson.name} ${packageJson.version} documentation`), `${manager} installed documentation for another version.`)
 
-        const [{ bytes, headers, status }, markdown] = await executeBuiltRoutes(appDir, ['/api/invoice', '/api/markdown'])
+        const [{ bytes, headers, status }, markdown] = await executeRoutes(appDir, ['.output/server/index.mjs'], ['/api/invoice', '/api/markdown'])
         assert(status === 200, `${manager} production PDF route returned ${status}.`)
         assert(headers.get('content-type') === 'application/pdf', `${manager} production route has the wrong content type.`)
         assert(headers.get('content-length') === String(bytes.byteLength), `${manager} production route has the wrong content length.`)
@@ -646,6 +690,7 @@ try {
         await assertPdfSemantics(bytes)
         await assertMarkdownRoute(markdown, versions.comark !== undefined)
         await assertProductionBoundary(appDir)
+        if (versions.nitro !== undefined) await assertDevelopmentServer(appDir, versions.comark !== undefined)
 
         console.log(`Verified ${packageJson.name}@${packageJson.version} with ${manager} ${name} in a fresh Nuxt production application.`)
       }

@@ -64,7 +64,7 @@ edit and sign an existing PDF.
 ## Requirements
 
 - Node.js `^22.14.0`, `^24.0.0`, or `^26.0.0`
-- Nuxt `^4.4.8`
+- Nuxt `^4.4.8` (Nuxt 5 is a preview)
 - Vue `^3.5.0`
 
 Nuxt 3, Node 20, browser rendering, and edge rendering are outside the current

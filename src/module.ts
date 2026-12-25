@@ -199,7 +199,7 @@ export default defineNuxtModule<ModuleOptions>({
     configKey: 'pdf',
     docs: 'https://nuxt-pdf.lupinum.com',
     compatibility: {
-      nuxt: '^4.4.8',
+      nuxt: '^4.4.8 || ^5.0.0-0',
     },
   },
   defaults: {
@@ -321,6 +321,25 @@ export default defineNuxtModule<ModuleOptions>({
       }
     })()
 
+    const pdfSfcPlugin = createPdfSfcPlugin({
+      files: pdfSfcFiles,
+      isProduction: !nuxt.options.dev,
+      dev: nuxt.options.dev,
+      rootDir: nuxt.options.rootDir,
+      alias: nuxt.options.alias,
+      functionsImport,
+      // Development keeps Nitro up: a file that fails to compile renders
+      // as an error in /_pdf. A production build fails on it.
+      onCompileError: nuxt.options.dev
+        ? error => logger.error(error.message)
+        : undefined,
+    })
+    // Nuxt 5 builds the server in the Vite environment `nitro`. The Rollup plugins of the hook below come
+    // after the Vue plugin there, which would compile the templates first. `addVitePlugin` leaves that
+    // environment out. Nuxt 4 has no such environment, so there this plugin does nothing.
+    const vitePlugins = nuxt.options.vite.plugins ||= []
+    vitePlugins.push({ ...pdfSfcPlugin, applyToEnvironment: environment => environment.name === 'nitro' })
+
     nuxt.hook('nitro:config', (nitroConfig) => {
       const rollupConfig = nitroConfig.rollupConfig ||= {}
       if (comarkMissing) {
@@ -336,22 +355,7 @@ export default defineNuxtModule<ModuleOptions>({
           ? rollupConfig.plugins
           : [rollupConfig.plugins]
 
-      rollupConfig.plugins = [
-        createPdfSfcPlugin({
-          files: pdfSfcFiles,
-          isProduction: !nuxt.options.dev,
-          dev: nuxt.options.dev,
-          rootDir: nuxt.options.rootDir,
-          alias: nuxt.options.alias,
-          functionsImport,
-          // Development keeps Nitro up: a file that fails to compile renders
-          // as an error in /_pdf. A production build fails on it.
-          onCompileError: nuxt.options.dev
-            ? error => logger.error(error.message)
-            : undefined,
-        }),
-        ...existingPlugins,
-      ]
+      rollupConfig.plugins = [pdfSfcPlugin, ...existingPlugins]
     })
 
     installRenderWorkerChunks(nuxt, resolver.resolve('./runtime'))
