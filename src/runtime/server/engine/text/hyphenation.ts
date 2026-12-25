@@ -66,7 +66,8 @@ const PATTERN_FILES = {
   'mul-ethi': () => import('hyphen/patterns/mul-ethi.js'),
   'nb': () => import('hyphen/patterns/nb.js'),
   'nl': () => import('hyphen/patterns/nl.js'),
-  'nn': () => import('hyphen/patterns/nn.js'),
+  // hyphen's nn.js holds the same patterns; its own import would put 0.57 MB more into the server.
+  'nn': () => import('hyphen/patterns/nb.js'),
   'no': () => import('hyphen/patterns/no.js'),
   'oc': () => import('hyphen/patterns/oc.js'),
   'or': () => import('hyphen/patterns/or.js'),
