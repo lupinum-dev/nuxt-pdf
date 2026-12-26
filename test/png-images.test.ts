@@ -3,6 +3,7 @@ import { crc32, deflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { PDF_COMPONENTS } from '../src/runtime/components'
+import { pdfImage } from '../src/runtime/server/engine/image'
 import { comparePageImages, rasterizePdf } from '../src/test/pdf'
 import { renderPreparedPdfTemplate } from '../src/test/render-template'
 
@@ -19,6 +20,8 @@ interface PngSpec {
   palette?: readonly number[]
   transparency?: readonly number[]
   interlaced?: boolean
+  /** Bytes after the last row. */
+  surplus?: number
 }
 
 const CHANNELS = { 0: 1, 2: 3, 3: 1 } as const
@@ -37,7 +40,7 @@ const chunk = (type: string, data: Uint8Array): Buffer => {
 }
 
 /** A 24 × 16 PNG, rows unfiltered, Adam7-interlaced when asked. */
-const png = ({ colorType, bits, sample, palette, transparency, interlaced = false }: PngSpec): Uint8Array => {
+const png = ({ colorType, bits, sample, palette, transparency, interlaced = false, surplus = 0 }: PngSpec): Uint8Array => {
   const channels = CHANNELS[colorType]
   const rows: Buffer[] = []
   for (const [x0, y0, dx, dy] of interlaced ? ADAM7 : [[0, 0, 1, 1] as const]) {
@@ -65,7 +68,7 @@ const png = ({ colorType, bits, sample, palette, transparency, interlaced = fals
     chunk('IHDR', header),
     ...(palette ? [chunk('PLTE', Uint8Array.from(palette))] : []),
     ...(transparency ? [chunk('tRNS', Uint8Array.from(transparency))] : []),
-    chunk('IDAT', deflateSync(Buffer.concat(rows))),
+    chunk('IDAT', deflateSync(Buffer.concat([...rows, Buffer.alloc(surplus)]))),
     chunk('IEND', new Uint8Array()),
   ])
 }
@@ -103,9 +106,23 @@ const picture = async (src: Uint8Array) => {
   return (await rasterizePdf(bytes))[0]!
 }
 
+/** Palette transparency goes through the decoder; a grey or RGB image is embedded as it is. */
+const decoded = { colorType: 3, bits: 8, sample: (x: number) => x % 3, palette: PALETTE, transparency: [60] } as const
+
 describe('PNG images', () => {
   it.each(CASES)('paints %s like the same picture without it', async (_name, image, reference) => {
     const [actual, expected] = [await picture(image), await picture(reference)]
     expect(comparePageImages(actual, expected, { channelThreshold: 0, maxChangedPixelRatio: 0 })).toMatchObject({ matches: true })
+  })
+
+  // The pixel limits count the header, so the data must not inflate to more than the header says.
+  it('refuses image data that is larger than its header says', () => {
+    const image = png({ ...decoded, surplus: 5_000_000 })
+    expect(image.length).toBeLessThan(10_000)
+    expect(() => pdfImage(image)).toThrow('the PNG image data does not inflate to the size in its header.')
+  })
+
+  it('accepts a few bytes after the last row, as some encoders write them', () => {
+    expect(pdfImage(png({ ...decoded, surplus: 25 })).alpha).toEqual(pdfImage(png(decoded)).alpha)
   })
 })

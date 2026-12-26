@@ -205,6 +205,17 @@ const readPng = (bytes: Uint8Array): Png => {
 /** Adam7: the first pixel and the step of each pass, as x0, y0, dx, dy. */
 const ADAM7 = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]] as const
 
+/** Room for the bytes that some encoders leave after the last row. */
+const PNG_SURPLUS_BYTES = 64 * 1024
+
+/** The passes of a PNG with their size; a pass without pixels is left out. */
+const pngPasses = ({ width, height, bits, interlaced }: Png, channels: number) =>
+  (interlaced ? ADAM7 : [[0, 0, 1, 1] as const]).map(([x0, y0, dx, dy]) => {
+    const columns = Math.ceil((width - x0) / dx)
+    const rows = Math.ceil((height - y0) / dy)
+    return { x0, y0, dx, dy, columns, rows, rowBytes: Math.ceil(columns * bits * channels / 8) }
+  }).filter(({ columns, rows }) => columns > 0 && rows > 0)
+
 /**
  * Every sample of the image, row by row, `channels` per pixel (alpha last),
  * at its stored depth: inflated, unfiltered (ISO 15948, 9) and, for an
@@ -212,22 +223,21 @@ const ADAM7 = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2,
  */
 const decodeSamples = (png: Png, channels: number): Uint16Array => {
   const { width, height, bits } = png
+  const passes = pngPasses(png, channels)
   let raw: Uint8Array
   try {
-    raw = inflateSync(png.data)
+    // The header sets the size, and the pixel limits count the header: more data than that is not inflated.
+    const size = passes.reduce((sum, { rows, rowBytes }) => sum + rows * (1 + rowBytes), 0)
+    raw = inflateSync(png.data, { maxOutputLength: size + PNG_SURPLUS_BYTES })
   }
   catch (error) {
-    throw new NuxtPdfError(PDF_ERROR_CODES.AssetInvalid, '<PdfImage> holds bytes that do not decode as an image: the PNG image data does not inflate.', { cause: error })
+    throw new NuxtPdfError(PDF_ERROR_CODES.AssetInvalid, '<PdfImage> holds bytes that do not decode as an image: the PNG image data does not inflate to the size in its header.', { cause: error })
   }
   const samples = new Uint16Array(width * height * channels)
   const pixelBits = bits * channels
   const step = Math.max(1, pixelBits >> 3)
   let position = 0
-  for (const [x0, y0, dx, dy] of png.interlaced ? ADAM7 : [[0, 0, 1, 1] as const]) {
-    const columns = Math.ceil((width - x0) / dx)
-    const rows = Math.ceil((height - y0) / dy)
-    if (columns <= 0 || rows <= 0) continue
-    const rowBytes = Math.ceil(columns * pixelBits / 8)
+  for (const { x0, y0, dx, dy, columns, rows, rowBytes } of passes) {
     let previous = new Uint8Array(rowBytes)
     for (let row = 0; row < rows; row += 1) {
       if (position + 1 + rowBytes > raw.length) throw invalid('the PNG image data is too short.')

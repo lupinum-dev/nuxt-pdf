@@ -14,7 +14,16 @@ const MAX_FILENAME_CODE_POINTS = 180
 const MAX_ENCODED_FILENAME_LENGTH = 600
 const MAX_ASCII_FILENAME_LENGTH = 180
 const UNSAFE_FILENAME_CHARACTERS = /[\p{Cc}"\\/:*?<>|\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu
-const EDGE_DOTS_OR_SPACES = /^[.\s]+|[.\s]+$/g
+const DOT_OR_SPACE = /[.\s]/
+
+/** Without dots and spaces at both ends. Not a regular expression: `[.\s]+$` takes quadratic time on a long run of dots. */
+const trimDotsAndSpaces = (value: string): string => {
+  let start = 0
+  let end = value.length
+  while (start < end && DOT_OR_SPACE.test(value[start]!)) start += 1
+  while (end > start && DOT_OR_SPACE.test(value[end - 1]!)) end -= 1
+  return value.slice(start, end)
+}
 
 const encodeFilename = (filename: string): string => encodeURIComponent(filename)
   .replace(/[!'()*]/g, character =>
@@ -39,16 +48,15 @@ const truncateFilenameBase = (base: string): string => {
     points += 1
   }
 
-  return result.replace(EDGE_DOTS_OR_SPACES, '') || DEFAULT_BASENAME
+  return trimDotsAndSpaces(result) || DEFAULT_BASENAME
 }
 
 export const sanitizePdfFilename = (value: string): string => {
-  const normalized = value
+  const normalized = trimDotsAndSpaces(value
     .toWellFormed()
     .normalize('NFKC')
     .replace(UNSAFE_FILENAME_CHARACTERS, '_')
-    .replace(/\s+/g, ' ')
-    .replace(EDGE_DOTS_OR_SPACES, '')
+    .replace(/\s+/g, ' '))
   const base = normalized.toLowerCase().endsWith(PDF_EXTENSION)
     ? normalized.slice(0, -PDF_EXTENSION.length)
     : normalized
@@ -57,14 +65,12 @@ export const sanitizePdfFilename = (value: string): string => {
 }
 
 const asciiFilename = (filename: string): string => {
-  const base = filename
+  const ascii = trimDotsAndSpaces(filename
     .slice(0, -PDF_EXTENSION.length)
     .normalize('NFKD')
     .replace(/[^\x20-\x7E]/g, '_')
-    .replace(/["\\]/g, '_')
-    .replace(EDGE_DOTS_OR_SPACES, '')
-    .slice(0, MAX_ASCII_FILENAME_LENGTH - PDF_EXTENSION.length)
-    .replace(EDGE_DOTS_OR_SPACES, '')
+    .replace(/["\\]/g, '_'))
+  const base = trimDotsAndSpaces(ascii.slice(0, MAX_ASCII_FILENAME_LENGTH - PDF_EXTENSION.length))
 
   return `${base || DEFAULT_BASENAME}${PDF_EXTENSION}`
 }

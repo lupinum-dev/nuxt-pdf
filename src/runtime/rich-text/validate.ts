@@ -310,7 +310,10 @@ export const validateRichText = (content: unknown, path = 'content'): PdfRichTex
       wrong(`${at}.rows`, 'expected at least one cell')
       return
     }
-    if (layout.columns > MAX_RICH_TABLE_COLUMNS) add(limitIssue(at, `${layout.columns} columns are over the limit of ${MAX_RICH_TABLE_COLUMNS}`))
+    if (layout.columns > MAX_RICH_TABLE_COLUMNS) {
+      add(limitIssue(at, `more than ${MAX_RICH_TABLE_COLUMNS} columns, the limit of a table`))
+      return
+    }
     for (const problem of layout.problems) {
       const cellPath = `${at}.rows[${problem.row}][${problem.cell}]`
       const start = layout.starts[problem.row]![problem.cell]!

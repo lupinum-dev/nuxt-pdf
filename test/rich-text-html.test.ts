@@ -325,7 +325,9 @@ describe('parseRichTextHtml: limits and input', () => {
     ['two header rows', '<table><thead><tr><th>a</th></tr><tr><th>b</th></tr></thead></table>', 'PDF-RICH-NODE', 'a table has 2 header rows, but its header is one row that repeats on every page. Put the other rows in the body (tbody)'],
     ['a header cell over two rows', '<table><thead><tr><th rowspan="2">a</th></tr></thead><tr><td>b</td></tr></table>', 'PDF-RICH-NODE', 'a table header cell spans rows, but the header is one row that repeats on every page'],
     ['a footnote in a header cell', '<table><thead><tr><th>a<sup class="footnote-ref"><a href="#fn1">1</a></sup></th></tr></thead></table><section class="footnotes"><ol><li id="fn1">Note.</li></ol></section>', 'PDF-RICH-NODE', 'a table header cell holds a footnote, but the header repeats on every page, and so would its note. Move the footnote into a body row or the text'],
-    ['65 columns', '<table><tr><td colspan="65">a</td></tr></table>', 'PDF-RICH-LIMIT', 'a table has 65 columns, over the limit of 64'],
+    ['65 columns', '<table><tr><td colspan="65">a</td></tr></table>', 'PDF-RICH-LIMIT', 'a table has more than 64 columns, the limit'],
+    // The span must not set how long the placement runs: this one ran for hours.
+    ['a cell over 9 quadrillion columns', '<table><tr><td colspan="9007199254740991">a</td></tr></table>', 'PDF-RICH-LIMIT', 'a table has more than 64 columns, the limit'],
   ])('fails on a table with %s', (_name, html, rule, message) => {
     expect(errorOf(() => parseRichTextHtml(html)).issues).toEqual([{ rule, path: 'html', message }])
   })

@@ -266,6 +266,8 @@ describe('PDF render result', () => {
 
   it('always emits bounded safe PDF response headers', async () => {
     expect(sanitizePdfFilename('../report')).toBe('_report.pdf')
+    // A long run of dots took quadratic time: 15 seconds for this name.
+    expect(sanitizePdfFilename(`a${'.'.repeat(100_000)}b`)).toBe('a.pdf')
 
     const result = createPdfRenderResult(
       new Uint8Array([1, 2, 3]),
