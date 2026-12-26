@@ -28,14 +28,9 @@ export type CiiXmlScan
   = | { readonly error: string }
     | { readonly root: string, readonly guidelineId: string | undefined }
 
-const PREDEFINED_ENTITIES: Readonly<Record<string, string>> = {
-  amp: '&',
-  apos: '\'',
-  gt: '>',
-  lt: '<',
-  quot: '"',
-}
-const REFERENCE = /&(?:#x([\da-f]+)|#(\d+)|([a-z]+));/gi
+// A Map: a plain object would also know `&constructor;`.
+const PREDEFINED_ENTITIES: ReadonlyMap<string, string> = new Map([['amp', '&'], ['apos', '\''], ['gt', '>'], ['lt', '<'], ['quot', '"']])
+const REFERENCE = /&(?:#x([\dA-Fa-f]+)|#(\d+)|([a-z]+));/g
 // XML whitespace is these four characters only, not `\s` (which has U+00A0).
 const NAME = /[^ \t\r\n/>=<"'!?][^ \t\r\n/>=<"']*/y
 const ATTRIBUTE = /[ \t\r\n]+([^ \t\r\n/>=<"']+)[ \t\r\n]*=[ \t\r\n]*(?:"([^"<]*)"|'([^'<]*)')/y
@@ -64,7 +59,7 @@ const decodeReferences = (text: string): string | undefined => {
   let broken = false
   const decoded = text.replace(REFERENCE, (_match, hex: string | undefined, decimal: string | undefined, entity: string | undefined) => {
     if (entity !== undefined) {
-      const value = PREDEFINED_ENTITIES[entity]
+      const value = PREDEFINED_ENTITIES.get(entity)
       if (value === undefined) broken = true
       return value ?? ''
     }

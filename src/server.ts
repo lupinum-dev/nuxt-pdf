@@ -61,5 +61,6 @@ export type {
   PdfImageWarning,
   PdfLayoutWarning,
   PdfRenderResult,
+  PdfRichTextWarning,
   PdfTemplate,
 } from './runtime/shared/template'

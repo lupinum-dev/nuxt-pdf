@@ -1020,7 +1020,7 @@ export const mapRichTextTree = (tree: readonly PdfRichSourceNode[], source: PdfR
 
     const layout = richTableLayout(header ?? [], rows)
     if (layout.columns > MAX_RICH_TABLE_COLUMNS) {
-      throw richTextInvalid([limitIssue(source, `a table has ${layout.columns} columns, over the limit of ${MAX_RICH_TABLE_COLUMNS}`)])
+      throw richTextInvalid([limitIssue(source, `a table has more than ${MAX_RICH_TABLE_COLUMNS} columns, the limit`)])
     }
     // A span that runs into a row span from above or past the last row is cut to what fits, as a browser draws it.
     for (const problem of layout.problems) {
