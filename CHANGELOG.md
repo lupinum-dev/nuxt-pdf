@@ -4,6 +4,14 @@ All notable changes to `@lupinum/nuxt-pdf` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.1.2
+
+### Patch Changes
+
+- [#123](https://github.com/lupinum-dev/nuxt-pdf/pull/123) [`b3ed1af`](https://github.com/lupinum-dev/nuxt-pdf/commit/b3ed1af46a4d776aa81ff8b6d63d84043cccf1cb) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Fix three inputs that could keep the server busy or fill its memory: a rich text table cell with a very large `colspan`, a PNG whose data is larger than its header says, and a filename with a very long run of dots. The first two fail with their usual error at once; the filename is cleaned as before, only faster.
+
+- [#123](https://github.com/lupinum-dev/nuxt-pdf/pull/123) [`b3ed1af`](https://github.com/lupinum-dev/nuxt-pdf/commit/b3ed1af46a4d776aa81ff8b6d63d84043cccf1cb) Thanks [@Mat4m0](https://github.com/Mat4m0)! - Fix the check of `<PdfFacturX>`: XML with an unknown entity such as `&constructor;`, or a character reference with a capital X, now fails as not well-formed. Add the type `PdfRichTextWarning` to `@lupinum/nuxt-pdf/server`.
+
 ## 1.1.1
 
 ### Patch Changes
